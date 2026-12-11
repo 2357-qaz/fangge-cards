@@ -1,4 +1,28 @@
 <!doctype html>
+<!--
+Vocabulary data attribution: https://github.com/wangjiuyi543-ui/cet6-vocabulary
+MIT License
+
+Copyright (c) 2026 wangjiuyi543-ui
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+-->
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -3179,6 +3203,1547 @@
 ];
 
 
+  // 核心词表：2020–2025 六级真题统计，原分组 ID / 卡片保持不变。
+  // 上游来源: https://github.com/wangjiuyi543-ui/cet6-vocabulary (MIT; 完整许可见本页 HTML 注释)
+  const CORE_RANK = new Map(Object.entries({"increase":1,"require":2,"cognitive":3,"influence":4,"reduce":5,"prevent":6,"encourage":7,"support":8,"promote":9,"consequence":10,"develop":11,"reflect":12,"radical":13,"contribute":14,"technology":15,"environment":16,"education":17,"government":18,"conducive":19,"sustainable":20,"experience":21,"ability":22,"mental":23,"academic":24,"affect":25,"enhance":26,"substantial":27,"population":28,"behavior":29,"development":30,"community":31,"critical":32,"implement":33,"benefit":34,"cultural":35,"individual":36,"global":37,"digital":38,"economic":39,"financial":40,"factor":41,"maintain":42,"adapt":43,"physical":44,"effective":45,"research":46,"negative":47,"actual":48,"climate":49,"strengthen":50,"establish":51,"generate":52,"characteristic":53,"relationship":54,"emotion":55,"create":56,"emission":57,"performance":58,"environmental":59,"condition":60,"improve":61,"attention":62,"evidence":63,"diversity":64,"media":65,"facilitate":66,"business":67,"creativity":68,"intelligence":69,"concept":70,"exist":71,"medical":72,"employee":73,"positive":74,"emotional":75,"result":76,"potential":77,"historical":78,"professional":79,"address":80,"scientific":81,"understand":82,"impact":83,"relate":84,"effect":85,"avoid":86,"advocate":87,"competition":88,"argument":89,"decision":90,"opportunity":91,"quality":92,"researcher":93,"reality":94,"action":95,"pattern":96,"resource":97,"policy":98,"artificial":99,"adopt":100,"process":101,"issue":102,"consumer":103,"situation":104,"awareness":105,"importance":106,"achievement":107,"solution":108,"feature":109,"aspect":110,"industry":111,"growth":112,"successful":113,"other":114,"function":115,"method":116,"economy":117,"principle":118,"unique":119,"lecture":120,"immediate":121,"essential":122,"attach":123,"responsibility":124,"vital":125,"virtual":126,"recognize":127,"lower":128,"order":129,"together":130,"longer":131,"proper":132,"consumption":133,"management":134,"generation":135,"personality":136,"trend":137,"connection":138,"survey":139,"advance":140,"income":141,"degree":142,"online":143,"chance":144,"adequate":145,"nutrition":146,"phenomenon":147,"anxiety":148,"element":149,"present":150,"large":151,"source":152,"effort":153,"subject":154,"field":155,"challenge":156,"young":157,"build":158,"powerful":159,"belief":160,"impossible":161,"attract":162,"protect":163,"critic":164,"connect":165,"communication":167,"significant":168,"service":169,"depend":170,"typical":171,"ready":172,"money":173,"competitive":174,"initial":175,"boost":176,"expensive":177,"decade":178,"central":179,"chemical":180,"percent":181,"strive":182,"model":183,"success":184,"treat":185,"achieve":186,"expert":187,"access":188,"appeal":189,"creative":190,"screen":191,"debate":192,"person":193,"adverse":194,"toxic":195,"employer":196,"discover":197,"weather":198,"judgment":199,"differ":200,"member":201,"expectation":202,"application":203,"balance":204,"preference":205,"capability":206,"represent":207,"recognition":208,"obesity":209,"motivation":210,"depression":211,"rational":212,"detrimental":213,"render":214,"distinction":215,"inequality":216,"manager":217,"interaction":218,"majority":219,"advantage":220,"direct":221,"whole":222,"event":224,"sound":225,"progress":226,"remain":227,"respond":228,"ensure":229,"strong":230,"standard":231,"million":232,"expect":233,"visit":234,"demand":235,"program":237,"practical":238,"produce":239,"close":240,"advice":241,"appear":242,"colleague":243,"cause":244,"useful":245,"occur":246,"difficult":247,"limit":248,"picture":249,"enjoy":250,"modern":251,"story":252,"account":253,"perform":254,"repeat":255,"include":256,"strategy":257,"habit":258,"course":259,"perfect":260,"increasing":261,"share":262,"image":263,"regard":264,"century":265,"publish":266,"struggle":267,"listen":268,"spoken":269,"become":270,"partner":271,"network":272,"priority":273,"approach":274,"recommend":275,"obtain":276,"demonstrate":277,"celebrity":278,"expertise":279,"comfortable":280,"normal":281,"hidden":282,"graduate":283,"prioritize":284,"relevant":285,"investment":286,"audience":287,"tradition":288,"explore":289,"accumulate":290,"carbon":291,"universal":292,"final":293,"rural":294,"active":295,"political":296,"traditional":297,"statistic":298,"survive":299,"material":300,"fewer":301,"elder":302,"older":303,"capacity":304,"danger":305,"reader":306,"occupation":307,"conservation":308,"regulation":309,"failure":310,"humanity":311,"concern":312,"heart":313,"measure":314,"office":315,"agriculture":316,"plant":317,"taste":318,"alone":319,"healthy":321,"reward":322,"satisfaction":323,"continue":324,"pursuit":325,"vegetarian":326,"complex":327,"caution":328,"popular":329,"interact":330,"cooperation":331,"correspond":332,"sheet":333,"single":334,"follow":335,"allow":336,"begin":337,"citizen":338,"exclusive":339,"objective":340,"aggressive":341,"chronic":342,"correlation":343,"diminish":344,"emphasize":345,"stress":346,"protection":347,"position":348,"workplace":349,"agreement":350,"experiment":351,"weight":352,"fight":353,"spread":354,"again":355,"beauty":356,"travel":357,"rapid":358,"appropriate":360,"ground":362,"check":363,"quick":364,"novel":365,"offer":366,"leader":367,"yield":368,"excessive":369,"decline":370,"stage":371,"constant":372,"pursue":373,"ecosystem":374,"project":375,"greenhouse":376,"energy":377,"systematic":378,"trade":379,"prosperity":380,"conflict":381,"proportion":382,"pollution":383,"agricultural":384,"valuable":385,"nutritional":386,"raise":387,"responsible":388,"classical":389,"thrive":390,"visual":391,"equal":392,"signal":393,"aesthetic":394,"fiction":395,"suffer":396,"addition":397,"destruction":398,"great":399,"happen":400,"start":401,"federal":402,"genetic":403,"mutual":404,"sustain":405,"perspective":406,"transform":407,"prefer":408,"farmer":409,"confidence":410,"employment":411,"remember":412,"gather":413,"tourist":414,"manner":415,"journal":416,"strike":417,"region":418,"latest":419,"force":420,"largest":422,"outcome":423,"email":424,"invest":425,"worth":426,"serve":427,"average":428,"staff":429,"count":430,"determine":431,"collect":432,"consume":434,"safety":436,"aware":438,"satisfy":439,"participant":441,"amount":442,"shift":443,"decide":444,"compel":445,"agree":446,"discipline":449,"prove":450,"imagine":451,"regular":452,"party":454,"efficient":455,"article":459,"lifestyle":460,"finance":461,"style":462,"flood":463,"passion":464,"instance":465,"organization":466,"price":467,"possibility":468,"harmful":469,"conduct":470,"production":471,"security":472,"desire":473,"productivity":474,"popularity":475,"technological":476,"respect":477,"cognition":479,"contribution":480,"break":481,"helpful":482,"reduction":483,"identity":484,"requirement":485,"happiness":486,"vulnerable":487,"record":488,"translate":489,"unable":490,"receive":491,"driven":492,"clinical":493,"productive":494,"automatic":495,"drive":496,"spiritual":497,"selective":498,"additional":499,"paper":500}));
+  const CORE_NEW_DECKS = [
+  {
+    "id": "cet6-core-new-1",
+    "name": "真题核心 · 新增 1–100",
+    "cards": [
+      {
+        "w": "increase",
+        "r": "",
+        "m": "增加；提高；增长"
+      },
+      {
+        "w": "require",
+        "r": "",
+        "m": "需要；要求；规定"
+      },
+      {
+        "w": "influence",
+        "r": "",
+        "m": "影响；左右；对…起作用"
+      },
+      {
+        "w": "reduce",
+        "r": "",
+        "m": "减少；降低；缩减"
+      },
+      {
+        "w": "prevent",
+        "r": "",
+        "m": "阻止；预防；防止"
+      },
+      {
+        "w": "support",
+        "r": "",
+        "m": "支持；支撑；证实"
+      },
+      {
+        "w": "develop",
+        "r": "",
+        "m": "发展；开发；培养"
+      },
+      {
+        "w": "technology",
+        "r": "",
+        "m": "技术；科技；工艺"
+      },
+      {
+        "w": "education",
+        "r": "",
+        "m": "教育；教育学；培养"
+      },
+      {
+        "w": "government",
+        "r": "",
+        "m": "政府；政体；管理"
+      },
+      {
+        "w": "conducive",
+        "r": "",
+        "m": "有益的；有助于…的"
+      },
+      {
+        "w": "sustainable",
+        "r": "",
+        "m": "可持续的；能长期维持的"
+      },
+      {
+        "w": "experience",
+        "r": "",
+        "m": "经验；体验；经历"
+      },
+      {
+        "w": "ability",
+        "r": "",
+        "m": "能力；才能；本领"
+      },
+      {
+        "w": "affect",
+        "r": "",
+        "m": "影响；感染；打动"
+      },
+      {
+        "w": "population",
+        "r": "",
+        "m": "人口；种群；全体"
+      },
+      {
+        "w": "development",
+        "r": "",
+        "m": "发展；开发；进展"
+      },
+      {
+        "w": "cultural",
+        "r": "",
+        "m": "文化的；人文的；教养的"
+      },
+      {
+        "w": "global",
+        "r": "",
+        "m": "全球的；全面的；整体的"
+      },
+      {
+        "w": "digital",
+        "r": "",
+        "m": "数字的；数码的"
+      },
+      {
+        "w": "physical",
+        "r": "",
+        "m": "身体的；物理的；物质的"
+      },
+      {
+        "w": "research",
+        "r": "",
+        "m": "研究；调查；探索"
+      },
+      {
+        "w": "actual",
+        "r": "",
+        "m": "实际的；真实的；确实的"
+      },
+      {
+        "w": "strengthen",
+        "r": "",
+        "m": "加强；巩固"
+      },
+      {
+        "w": "relationship",
+        "r": "",
+        "m": "关系；联系；关联"
+      },
+      {
+        "w": "create",
+        "r": "",
+        "m": "创造；创建；引起"
+      },
+      {
+        "w": "emission",
+        "r": "",
+        "m": "排放；排放物"
+      },
+      {
+        "w": "environmental",
+        "r": "",
+        "m": "环境的；与自然相关的"
+      },
+      {
+        "w": "condition",
+        "r": "",
+        "m": "条件；状况；环境"
+      },
+      {
+        "w": "improve",
+        "r": "",
+        "m": "改善；提高；改进"
+      },
+      {
+        "w": "attention",
+        "r": "",
+        "m": "注意力；关注；关心"
+      },
+      {
+        "w": "diversity",
+        "r": "",
+        "m": "多样性；多元化"
+      },
+      {
+        "w": "media",
+        "r": "",
+        "m": "媒体；媒介；传播渠道"
+      },
+      {
+        "w": "business",
+        "r": "",
+        "m": "商业；生意；企业"
+      },
+      {
+        "w": "creativity",
+        "r": "",
+        "m": "创造力；创造性"
+      },
+      {
+        "w": "intelligence",
+        "r": "",
+        "m": "智力；智能；情报"
+      },
+      {
+        "w": "exist",
+        "r": "",
+        "m": "存在；生存；出现"
+      },
+      {
+        "w": "medical",
+        "r": "",
+        "m": "医学的；医疗的；内科的"
+      },
+      {
+        "w": "employee",
+        "r": "",
+        "m": "员工；雇员"
+      },
+      {
+        "w": "emotional",
+        "r": "",
+        "m": "情感的；情绪的；感人的"
+      },
+      {
+        "w": "result",
+        "r": "",
+        "m": "结果；成果；导致"
+      },
+      {
+        "w": "historical",
+        "r": "",
+        "m": "历史的；史学的；基于历史的"
+      },
+      {
+        "w": "address",
+        "r": "",
+        "m": "处理；应对；解决"
+      },
+      {
+        "w": "scientific",
+        "r": "",
+        "m": "科学的；符合科学方法的"
+      },
+      {
+        "w": "understand",
+        "r": "",
+        "m": "理解；了解；懂得"
+      },
+      {
+        "w": "relate",
+        "r": "",
+        "m": "关联；涉及；讲述"
+      },
+      {
+        "w": "effect",
+        "r": "",
+        "m": "效果；影响；作用"
+      },
+      {
+        "w": "argument",
+        "r": "",
+        "m": "争论；论据；论点"
+      },
+      {
+        "w": "decision",
+        "r": "",
+        "m": "决定；决策；抉择"
+      },
+      {
+        "w": "opportunity",
+        "r": "",
+        "m": "机会；时机"
+      },
+      {
+        "w": "quality",
+        "r": "",
+        "m": "质量；品质；优质的"
+      },
+      {
+        "w": "researcher",
+        "r": "",
+        "m": "研究人员；调查者"
+      },
+      {
+        "w": "reality",
+        "r": "",
+        "m": "现实；实际情况"
+      },
+      {
+        "w": "action",
+        "r": "",
+        "m": "行动；动作；作用"
+      },
+      {
+        "w": "resource",
+        "r": "",
+        "m": "资源；财力；智谋"
+      },
+      {
+        "w": "policy",
+        "r": "",
+        "m": "政策；方针；保险单"
+      },
+      {
+        "w": "situation",
+        "r": "",
+        "m": "情况；处境；形势"
+      },
+      {
+        "w": "awareness",
+        "r": "",
+        "m": "意识；认识"
+      },
+      {
+        "w": "importance",
+        "r": "",
+        "m": "重要性"
+      },
+      {
+        "w": "industry",
+        "r": "",
+        "m": "工业；行业；产业"
+      },
+      {
+        "w": "growth",
+        "r": "",
+        "m": "增长；成长"
+      },
+      {
+        "w": "successful",
+        "r": "",
+        "m": "成功的"
+      },
+      {
+        "w": "other",
+        "r": "",
+        "m": "其他的；另一个"
+      },
+      {
+        "w": "method",
+        "r": "",
+        "m": "方法；方式；办法"
+      },
+      {
+        "w": "lecture",
+        "r": "",
+        "m": "讲座；授课；训斥"
+      },
+      {
+        "w": "immediate",
+        "r": "",
+        "m": "立即的；直接的"
+      },
+      {
+        "w": "responsibility",
+        "r": "",
+        "m": "责任；职责"
+      },
+      {
+        "w": "lower",
+        "r": "",
+        "m": "较低的；降低"
+      },
+      {
+        "w": "order",
+        "r": "",
+        "m": "顺序；命令；订购；秩序"
+      },
+      {
+        "w": "together",
+        "r": "",
+        "m": "一起；共同"
+      },
+      {
+        "w": "longer",
+        "r": "",
+        "m": "更长的；更久地"
+      },
+      {
+        "w": "proper",
+        "r": "",
+        "m": "适当的；恰当的；正规的"
+      },
+      {
+        "w": "generation",
+        "r": "",
+        "m": "一代人；产生；世代"
+      },
+      {
+        "w": "advance",
+        "r": "",
+        "m": "前进；进展；预先；促进"
+      },
+      {
+        "w": "income",
+        "r": "",
+        "m": "收入；收益"
+      },
+      {
+        "w": "degree",
+        "r": "",
+        "m": "程度；学位；度数"
+      },
+      {
+        "w": "online",
+        "r": "",
+        "m": "在线的；在线地"
+      },
+      {
+        "w": "chance",
+        "r": "",
+        "m": "机会；可能性；偶然"
+      },
+      {
+        "w": "present",
+        "r": "",
+        "m": "目前的；在场的；呈现；礼物"
+      },
+      {
+        "w": "large",
+        "r": "",
+        "m": "大的；大量的"
+      },
+      {
+        "w": "source",
+        "r": "",
+        "m": "来源；源头；消息来源"
+      },
+      {
+        "w": "effort",
+        "r": "",
+        "m": "努力；尝试"
+      },
+      {
+        "w": "subject",
+        "r": "",
+        "m": "主题；学科；受试者；使遭受"
+      },
+      {
+        "w": "field",
+        "r": "",
+        "m": "领域；田野；场"
+      },
+      {
+        "w": "young",
+        "r": "",
+        "m": "年轻的；幼小的"
+      },
+      {
+        "w": "build",
+        "r": "",
+        "m": "建造；建立；体格"
+      },
+      {
+        "w": "powerful",
+        "r": "",
+        "m": "强大的；有影响力的"
+      },
+      {
+        "w": "belief",
+        "r": "",
+        "m": "信念；信仰；看法"
+      },
+      {
+        "w": "impossible",
+        "r": "",
+        "m": "不可能的"
+      },
+      {
+        "w": "protect",
+        "r": "",
+        "m": "保护；防护"
+      },
+      {
+        "w": "connect",
+        "r": "",
+        "m": "连接；联系"
+      },
+      {
+        "w": "service",
+        "r": "",
+        "m": "服务；公共事业；维修"
+      },
+      {
+        "w": "depend",
+        "r": "",
+        "m": "依赖；取决于"
+      },
+      {
+        "w": "ready",
+        "r": "",
+        "m": "准备好的；愿意的"
+      },
+      {
+        "w": "money",
+        "r": "",
+        "m": "金钱；货币"
+      },
+      {
+        "w": "expensive",
+        "r": "",
+        "m": "昂贵的"
+      },
+      {
+        "w": "central",
+        "r": "",
+        "m": "中心的；核心的"
+      },
+      {
+        "w": "chemical",
+        "r": "",
+        "m": "化学的；化学物质"
+      },
+      {
+        "w": "percent",
+        "r": "",
+        "m": "百分之……；百分比"
+      },
+      {
+        "w": "model",
+        "r": "",
+        "m": "模型；典范；模特；模拟"
+      }
+    ]
+  },
+  {
+    "id": "cet6-core-new-2",
+    "name": "真题核心 · 新增 101–200",
+    "cards": [
+      {
+        "w": "success",
+        "r": "",
+        "m": "成功；成功的人或事"
+      },
+      {
+        "w": "treat",
+        "r": "",
+        "m": "对待；治疗；处理；款待"
+      },
+      {
+        "w": "achieve",
+        "r": "",
+        "m": "达到；实现；取得"
+      },
+      {
+        "w": "creative",
+        "r": "",
+        "m": "有创造力的"
+      },
+      {
+        "w": "screen",
+        "r": "",
+        "m": "屏幕；筛查；遮挡"
+      },
+      {
+        "w": "person",
+        "r": "",
+        "m": "人；个人"
+      },
+      {
+        "w": "employer",
+        "r": "",
+        "m": "雇主"
+      },
+      {
+        "w": "discover",
+        "r": "",
+        "m": "发现；发觉"
+      },
+      {
+        "w": "weather",
+        "r": "",
+        "m": "天气；经受住"
+      },
+      {
+        "w": "judgment",
+        "r": "",
+        "m": "判断；判决；意见"
+      },
+      {
+        "w": "differ",
+        "r": "",
+        "m": "不同；有分歧"
+      },
+      {
+        "w": "member",
+        "r": "",
+        "m": "成员；会员"
+      },
+      {
+        "w": "expectation",
+        "r": "",
+        "m": "预期；期望"
+      },
+      {
+        "w": "balance",
+        "r": "",
+        "m": "平衡；余额；权衡"
+      },
+      {
+        "w": "capability",
+        "r": "",
+        "m": "能力；性能"
+      },
+      {
+        "w": "motivation",
+        "r": "",
+        "m": "动力；动机"
+      },
+      {
+        "w": "detrimental",
+        "r": "",
+        "m": "有害的；不利的"
+      },
+      {
+        "w": "distinction",
+        "r": "",
+        "m": "区别；差别；卓越"
+      },
+      {
+        "w": "inequality",
+        "r": "",
+        "m": "不平等；不等式"
+      },
+      {
+        "w": "manager",
+        "r": "",
+        "m": "经理；管理者"
+      },
+      {
+        "w": "direct",
+        "r": "",
+        "m": "直接的；指引；指导"
+      },
+      {
+        "w": "whole",
+        "r": "",
+        "m": "整个的；整体"
+      },
+      {
+        "w": "event",
+        "r": "",
+        "m": "事件；活动；比赛项目"
+      },
+      {
+        "w": "sound",
+        "r": "",
+        "m": "声音；听起来；健全的"
+      },
+      {
+        "w": "progress",
+        "r": "",
+        "m": "进步；进展；前进"
+      },
+      {
+        "w": "ensure",
+        "r": "",
+        "m": "确保；保证"
+      },
+      {
+        "w": "strong",
+        "r": "",
+        "m": "强壮的；强烈的；牢固的"
+      },
+      {
+        "w": "standard",
+        "r": "",
+        "m": "标准；规范；标准的"
+      },
+      {
+        "w": "million",
+        "r": "",
+        "m": "百万"
+      },
+      {
+        "w": "expect",
+        "r": "",
+        "m": "预期；期待；要求"
+      },
+      {
+        "w": "visit",
+        "r": "",
+        "m": "访问；参观"
+      },
+      {
+        "w": "program",
+        "r": "",
+        "m": "计划；节目；程序；编程"
+      },
+      {
+        "w": "practical",
+        "r": "",
+        "m": "实际的；实用的；可行的"
+      },
+      {
+        "w": "produce",
+        "r": "",
+        "m": "生产；产生；农产品"
+      },
+      {
+        "w": "close",
+        "r": "",
+        "m": "关闭；接近的；亲密的"
+      },
+      {
+        "w": "advice",
+        "r": "",
+        "m": "建议；忠告"
+      },
+      {
+        "w": "appear",
+        "r": "",
+        "m": "出现；似乎"
+      },
+      {
+        "w": "cause",
+        "r": "",
+        "m": "原因；事业；引起"
+      },
+      {
+        "w": "useful",
+        "r": "",
+        "m": "有用的"
+      },
+      {
+        "w": "difficult",
+        "r": "",
+        "m": "困难的"
+      },
+      {
+        "w": "limit",
+        "r": "",
+        "m": "限制；限度；极限"
+      },
+      {
+        "w": "picture",
+        "r": "",
+        "m": "图片；画面；想象"
+      },
+      {
+        "w": "enjoy",
+        "r": "",
+        "m": "享受；喜欢"
+      },
+      {
+        "w": "modern",
+        "r": "",
+        "m": "现代的"
+      },
+      {
+        "w": "story",
+        "r": "",
+        "m": "故事；报道；楼层"
+      },
+      {
+        "w": "perform",
+        "r": "",
+        "m": "执行；表现；表演"
+      },
+      {
+        "w": "repeat",
+        "r": "",
+        "m": "重复；重述"
+      },
+      {
+        "w": "include",
+        "r": "",
+        "m": "包括；包含"
+      },
+      {
+        "w": "habit",
+        "r": "",
+        "m": "习惯"
+      },
+      {
+        "w": "course",
+        "r": "",
+        "m": "课程；过程；路线"
+      },
+      {
+        "w": "perfect",
+        "r": "",
+        "m": "完美的；使完善"
+      },
+      {
+        "w": "increasing",
+        "r": "",
+        "m": "不断增加的"
+      },
+      {
+        "w": "share",
+        "r": "",
+        "m": "分享；份额；股份"
+      },
+      {
+        "w": "image",
+        "r": "",
+        "m": "形象；图像；印象"
+      },
+      {
+        "w": "regard",
+        "r": "",
+        "m": "看待；认为；尊重"
+      },
+      {
+        "w": "century",
+        "r": "",
+        "m": "世纪；百年"
+      },
+      {
+        "w": "publish",
+        "r": "",
+        "m": "出版；发布；发表"
+      },
+      {
+        "w": "struggle",
+        "r": "",
+        "m": "奋斗；挣扎；斗争"
+      },
+      {
+        "w": "listen",
+        "r": "",
+        "m": "听；倾听"
+      },
+      {
+        "w": "spoken",
+        "r": "",
+        "m": "口语的；说出的"
+      },
+      {
+        "w": "become",
+        "r": "",
+        "m": "变成；成为"
+      },
+      {
+        "w": "partner",
+        "r": "",
+        "m": "伙伴；搭档；合伙人"
+      },
+      {
+        "w": "network",
+        "r": "",
+        "m": "网络；关系网"
+      },
+      {
+        "w": "recommend",
+        "r": "",
+        "m": "推荐；建议"
+      },
+      {
+        "w": "celebrity",
+        "r": "",
+        "m": "名人；名声"
+      },
+      {
+        "w": "comfortable",
+        "r": "",
+        "m": "舒适的；自在的"
+      },
+      {
+        "w": "normal",
+        "r": "",
+        "m": "正常的；常态"
+      },
+      {
+        "w": "hidden",
+        "r": "",
+        "m": "隐藏的；隐蔽的"
+      },
+      {
+        "w": "prioritize",
+        "r": "",
+        "m": "优先考虑；确定优先次序"
+      },
+      {
+        "w": "investment",
+        "r": "",
+        "m": "投资；投入"
+      },
+      {
+        "w": "tradition",
+        "r": "",
+        "m": "传统；惯例；风俗"
+      },
+      {
+        "w": "carbon",
+        "r": "",
+        "m": "碳；碳排放"
+      },
+      {
+        "w": "universal",
+        "r": "",
+        "m": "普遍的；通用的"
+      },
+      {
+        "w": "final",
+        "r": "",
+        "m": "最终的；决赛"
+      },
+      {
+        "w": "rural",
+        "r": "",
+        "m": "农村的；乡村的"
+      },
+      {
+        "w": "active",
+        "r": "",
+        "m": "积极的；活跃的"
+      },
+      {
+        "w": "political",
+        "r": "",
+        "m": "政治的"
+      },
+      {
+        "w": "traditional",
+        "r": "",
+        "m": "传统的"
+      },
+      {
+        "w": "statistic",
+        "r": "",
+        "m": "统计数据；统计量"
+      },
+      {
+        "w": "material",
+        "r": "",
+        "m": "材料；资料；物质的"
+      },
+      {
+        "w": "fewer",
+        "r": "",
+        "m": "较少的（修饰可数名词）"
+      },
+      {
+        "w": "elder",
+        "r": "",
+        "m": "年长的；长辈"
+      },
+      {
+        "w": "older",
+        "r": "",
+        "m": "年纪更大的；较旧的"
+      },
+      {
+        "w": "danger",
+        "r": "",
+        "m": "危险"
+      },
+      {
+        "w": "reader",
+        "r": "",
+        "m": "读者；阅读器"
+      },
+      {
+        "w": "failure",
+        "r": "",
+        "m": "失败；故障"
+      },
+      {
+        "w": "heart",
+        "r": "",
+        "m": "心脏；内心；核心"
+      },
+      {
+        "w": "measure",
+        "r": "",
+        "m": "测量；衡量；措施"
+      },
+      {
+        "w": "office",
+        "r": "",
+        "m": "办公室；职务；机关"
+      },
+      {
+        "w": "agriculture",
+        "r": "",
+        "m": "农业"
+      },
+      {
+        "w": "plant",
+        "r": "",
+        "m": "植物；工厂；种植"
+      },
+      {
+        "w": "taste",
+        "r": "",
+        "m": "味道；品味；尝"
+      },
+      {
+        "w": "alone",
+        "r": "",
+        "m": "独自的；独自地"
+      },
+      {
+        "w": "healthy",
+        "r": "",
+        "m": "健康的；有益健康的"
+      },
+      {
+        "w": "satisfaction",
+        "r": "",
+        "m": "满意；满足"
+      },
+      {
+        "w": "continue",
+        "r": "",
+        "m": "继续；持续"
+      },
+      {
+        "w": "vegetarian",
+        "r": "",
+        "m": "素食者；素食的"
+      },
+      {
+        "w": "popular",
+        "r": "",
+        "m": "受欢迎的；流行的"
+      },
+      {
+        "w": "cooperation",
+        "r": "",
+        "m": "合作；协作"
+      },
+      {
+        "w": "correspond",
+        "r": "",
+        "m": "符合；相对应；通信"
+      }
+    ]
+  },
+  {
+    "id": "cet6-core-new-3",
+    "name": "真题核心 · 新增 201–300",
+    "cards": [
+      {
+        "w": "sheet",
+        "r": "",
+        "m": "薄片；纸张；床单"
+      },
+      {
+        "w": "single",
+        "r": "",
+        "m": "单个的；单身的；单曲"
+      },
+      {
+        "w": "follow",
+        "r": "",
+        "m": "跟随；遵循；理解"
+      },
+      {
+        "w": "allow",
+        "r": "",
+        "m": "允许；使可能"
+      },
+      {
+        "w": "begin",
+        "r": "",
+        "m": "开始"
+      },
+      {
+        "w": "citizen",
+        "r": "",
+        "m": "公民；市民"
+      },
+      {
+        "w": "correlation",
+        "r": "",
+        "m": "关联；相关性"
+      },
+      {
+        "w": "stress",
+        "r": "",
+        "m": "压力；强调；重音"
+      },
+      {
+        "w": "protection",
+        "r": "",
+        "m": "保护；防护"
+      },
+      {
+        "w": "position",
+        "r": "",
+        "m": "位置；职位；立场"
+      },
+      {
+        "w": "workplace",
+        "r": "",
+        "m": "工作场所"
+      },
+      {
+        "w": "agreement",
+        "r": "",
+        "m": "协议；一致；同意"
+      },
+      {
+        "w": "experiment",
+        "r": "",
+        "m": "实验；试验"
+      },
+      {
+        "w": "weight",
+        "r": "",
+        "m": "重量；体重；权重"
+      },
+      {
+        "w": "fight",
+        "r": "",
+        "m": "战斗；斗争；争吵"
+      },
+      {
+        "w": "spread",
+        "r": "",
+        "m": "传播；扩散；展开"
+      },
+      {
+        "w": "again",
+        "r": "",
+        "m": "再次；又"
+      },
+      {
+        "w": "beauty",
+        "r": "",
+        "m": "美；美丽"
+      },
+      {
+        "w": "travel",
+        "r": "",
+        "m": "旅行；传播"
+      },
+      {
+        "w": "rapid",
+        "r": "",
+        "m": "迅速的；快速的"
+      },
+      {
+        "w": "ground",
+        "r": "",
+        "m": "地面；理由；基础；研磨"
+      },
+      {
+        "w": "check",
+        "r": "",
+        "m": "检查；核对；制止"
+      },
+      {
+        "w": "quick",
+        "r": "",
+        "m": "快速的；敏捷的"
+      },
+      {
+        "w": "novel",
+        "r": "",
+        "m": "小说；新颖的"
+      },
+      {
+        "w": "offer",
+        "r": "",
+        "m": "提供；提议；报价"
+      },
+      {
+        "w": "leader",
+        "r": "",
+        "m": "领导者；领袖"
+      },
+      {
+        "w": "decline",
+        "r": "",
+        "m": "下降；拒绝；衰退"
+      },
+      {
+        "w": "stage",
+        "r": "",
+        "m": "阶段；舞台"
+      },
+      {
+        "w": "ecosystem",
+        "r": "",
+        "m": "生态系统"
+      },
+      {
+        "w": "greenhouse",
+        "r": "",
+        "m": "温室"
+      },
+      {
+        "w": "energy",
+        "r": "",
+        "m": "能量；能源；精力"
+      },
+      {
+        "w": "systematic",
+        "r": "",
+        "m": "系统的；有条理的"
+      },
+      {
+        "w": "trade",
+        "r": "",
+        "m": "贸易；交易"
+      },
+      {
+        "w": "prosperity",
+        "r": "",
+        "m": "繁荣；兴旺"
+      },
+      {
+        "w": "proportion",
+        "r": "",
+        "m": "比例；部分"
+      },
+      {
+        "w": "pollution",
+        "r": "",
+        "m": "污染；污染物"
+      },
+      {
+        "w": "agricultural",
+        "r": "",
+        "m": "农业的"
+      },
+      {
+        "w": "valuable",
+        "r": "",
+        "m": "有价值的；贵重的"
+      },
+      {
+        "w": "nutritional",
+        "r": "",
+        "m": "营养的；与营养有关的"
+      },
+      {
+        "w": "raise",
+        "r": "",
+        "m": "提高；举起；筹集；抚养"
+      },
+      {
+        "w": "equal",
+        "r": "",
+        "m": "相等的；平等的；等于"
+      },
+      {
+        "w": "suffer",
+        "r": "",
+        "m": "遭受；受苦"
+      },
+      {
+        "w": "great",
+        "r": "",
+        "m": "伟大的；极好的；大量的"
+      },
+      {
+        "w": "happen",
+        "r": "",
+        "m": "发生；碰巧"
+      },
+      {
+        "w": "start",
+        "r": "",
+        "m": "开始；启动"
+      },
+      {
+        "w": "prefer",
+        "r": "",
+        "m": "更喜欢；宁愿"
+      },
+      {
+        "w": "farmer",
+        "r": "",
+        "m": "农民；农场主"
+      },
+      {
+        "w": "remember",
+        "r": "",
+        "m": "记得；记住"
+      },
+      {
+        "w": "gather",
+        "r": "",
+        "m": "聚集；收集"
+      },
+      {
+        "w": "tourist",
+        "r": "",
+        "m": "游客"
+      },
+      {
+        "w": "manner",
+        "r": "",
+        "m": "方式；举止；礼貌"
+      },
+      {
+        "w": "journal",
+        "r": "",
+        "m": "期刊；日记；日志"
+      },
+      {
+        "w": "strike",
+        "r": "",
+        "m": "打击；罢工；突然想到"
+      },
+      {
+        "w": "latest",
+        "r": "",
+        "m": "最新的；最近的"
+      },
+      {
+        "w": "largest",
+        "r": "",
+        "m": "最大的"
+      },
+      {
+        "w": "outcome",
+        "r": "",
+        "m": "结果；后果"
+      },
+      {
+        "w": "email",
+        "r": "",
+        "m": "电子邮件；发邮件"
+      },
+      {
+        "w": "worth",
+        "r": "",
+        "m": "值得的；价值"
+      },
+      {
+        "w": "serve",
+        "r": "",
+        "m": "服务；供应；充当"
+      },
+      {
+        "w": "average",
+        "r": "",
+        "m": "平均的；平均值；普通的"
+      },
+      {
+        "w": "staff",
+        "r": "",
+        "m": "员工；工作人员"
+      },
+      {
+        "w": "count",
+        "r": "",
+        "m": "计数；算作；重要"
+      },
+      {
+        "w": "determine",
+        "r": "",
+        "m": "决定；确定；测定"
+      },
+      {
+        "w": "collect",
+        "r": "",
+        "m": "收集；领取；募集"
+      },
+      {
+        "w": "safety",
+        "r": "",
+        "m": "安全；安全性"
+      },
+      {
+        "w": "satisfy",
+        "r": "",
+        "m": "使满意；满足"
+      },
+      {
+        "w": "amount",
+        "r": "",
+        "m": "数量；总额"
+      },
+      {
+        "w": "shift",
+        "r": "",
+        "m": "转移；变化；轮班"
+      },
+      {
+        "w": "decide",
+        "r": "",
+        "m": "决定；判定"
+      },
+      {
+        "w": "agree",
+        "r": "",
+        "m": "同意；达成一致"
+      },
+      {
+        "w": "prove",
+        "r": "",
+        "m": "证明；证实；结果是"
+      },
+      {
+        "w": "imagine",
+        "r": "",
+        "m": "想象；设想"
+      },
+      {
+        "w": "regular",
+        "r": "",
+        "m": "定期的；规则的；常规的"
+      },
+      {
+        "w": "party",
+        "r": "",
+        "m": "聚会；政党；当事方"
+      },
+      {
+        "w": "article",
+        "r": "",
+        "m": "文章；条款；物品"
+      },
+      {
+        "w": "lifestyle",
+        "r": "",
+        "m": "生活方式"
+      },
+      {
+        "w": "style",
+        "r": "",
+        "m": "风格；样式；方式"
+      },
+      {
+        "w": "flood",
+        "r": "",
+        "m": "洪水；淹没；大量涌入"
+      },
+      {
+        "w": "organization",
+        "r": "",
+        "m": "组织；机构；组织工作"
+      },
+      {
+        "w": "price",
+        "r": "",
+        "m": "价格；代价；定价"
+      },
+      {
+        "w": "possibility",
+        "r": "",
+        "m": "可能性"
+      },
+      {
+        "w": "harmful",
+        "r": "",
+        "m": "有害的"
+      },
+      {
+        "w": "production",
+        "r": "",
+        "m": "生产；产量；制作"
+      },
+      {
+        "w": "technological",
+        "r": "",
+        "m": "技术的；科技的"
+      },
+      {
+        "w": "respect",
+        "r": "",
+        "m": "尊重；方面；敬意"
+      },
+      {
+        "w": "cognition",
+        "r": "",
+        "m": "认知；认识过程"
+      },
+      {
+        "w": "break",
+        "r": "",
+        "m": "打破；中断；休息"
+      },
+      {
+        "w": "helpful",
+        "r": "",
+        "m": "有帮助的"
+      },
+      {
+        "w": "reduction",
+        "r": "",
+        "m": "减少；降低；还原"
+      },
+      {
+        "w": "identity",
+        "r": "",
+        "m": "身份；特征；同一性"
+      },
+      {
+        "w": "requirement",
+        "r": "",
+        "m": "要求；必要条件"
+      },
+      {
+        "w": "happiness",
+        "r": "",
+        "m": "幸福；快乐"
+      },
+      {
+        "w": "record",
+        "r": "",
+        "m": "记录；纪录；录制"
+      },
+      {
+        "w": "translate",
+        "r": "",
+        "m": "翻译；转化"
+      },
+      {
+        "w": "unable",
+        "r": "",
+        "m": "不能的；无法的"
+      },
+      {
+        "w": "receive",
+        "r": "",
+        "m": "收到；接收；接受"
+      },
+      {
+        "w": "driven",
+        "r": "",
+        "m": "受驱动的；有干劲的；drive 的过去分词"
+      },
+      {
+        "w": "clinical",
+        "r": "",
+        "m": "临床的；冷静客观的"
+      },
+      {
+        "w": "drive",
+        "r": "",
+        "m": "驾驶；驱动；推动力"
+      },
+      {
+        "w": "spiritual",
+        "r": "",
+        "m": "精神的；心灵的"
+      }
+    ]
+  },
+  {
+    "id": "cet6-core-new-4",
+    "name": "真题核心 · 新增 301–302",
+    "cards": [
+      {
+        "w": "selective",
+        "r": "",
+        "m": "有选择性的；选择严格的"
+      },
+      {
+        "w": "paper",
+        "r": "",
+        "m": "纸；论文；报纸"
+      }
+    ]
+  }
+];
+  DECKS.unshift(...CORE_NEW_DECKS);
+
   const TOTAL_WORDS = DECKS.reduce((n, d) => n + d.cards.length, 0);
 
   /* ---------- today task constants ---------- */
@@ -3537,6 +5102,8 @@
     const { wrong, review, fresh } = scanToday();
     wrong.sort((a, b) => a.due - b.due || b.lapse - a.lapse);
     const wrongTake = wrong.slice(0, WRONG_CAP).map(e => e.item);
+    // 保持错词、到期复习原有优先级；仅按真题排名调整未学新词。
+    fresh.sort((a, b) => (CORE_RANK.get(a.w.toLowerCase()) ?? Infinity) - (CORE_RANK.get(b.w.toLowerCase()) ?? Infinity));
     const freshTake = fresh.slice(0, FRESH_CAP);
     const queue = wrongTake.concat(review, freshTake);
     return {
@@ -3728,7 +5295,7 @@
     if (e.key === "3") rate("know");
   });
 
-  $("picker-sub").textContent = "六级词汇 · 共 " + TOTAL_WORDS + " 词 · 每 100 词一组";
+  $("picker-sub").textContent = "六级词汇 · 共 " + TOTAL_WORDS + " 词 · 真题核心优先";
   showPicker();
 
   /* ---- service worker (PWA 离线缓存,file:// 下静默失败无害) ---- */
