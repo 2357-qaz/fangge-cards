@@ -4744,6 +4744,1252 @@ SOFTWARE.
 ];
   DECKS.unshift(...CORE_NEW_DECKS);
 
+  // 进阶词：从真题原始统计中人工筛选，跳过已有词与不可靠词形。
+  const ADVANCED_RANK = new Map(Object.entries({"intervention":718,"irrational":721,"transformation":722,"esteem":736,"stimulate":737,"cultivate":738,"individuality":739,"mortality":757,"interpretation":760,"extinction":770,"ethical":779,"obsession":780,"assessment":798,"habitat":803,"pesticide":820,"fruitful":860,"hardship":918,"nutrient":974,"legacy":998,"fulfillment":1033,"legislative":1062,"credential":1065,"optimal":1073,"sceptical":1089,"catastrophic":1093,"distinctive":1097,"arguable":1101,"editorial":1102,"livelihood":1106,"acclaim":1115,"mindset":1122,"discrimination":1133,"compassion":1150,"advancement":1183,"metaphor":1218,"individualistic":1226,"mechanism":1229,"collaborative":1230,"outlet":1236,"equity":1244,"collective":1254,"consciousness":1257,"antibiotic":1263,"evolutionary":1264,"biodiversity":1282,"infrastructure":1288,"representation":1305,"parity":1341,"alleviation":1360,"hostility":1365,"infer":1374,"reductive":1397,"societal":1398,"epidemic":1403,"foundational":1405,"curriculum":1406,"attainable":1415,"fiscal":1416,"analytical":1421,"perceive":1426,"submissive":1427,"responsive":1428,"manipulative":1431,"viable":1435,"disruptive":1449,"immersive":1451,"simplistic":1455,"linguistic":1461,"sustainability":1474,"individualism":1508,"fertility":1539,"aversion":1542,"precision":1544,"emergence":1545,"ventilation":1547,"tolerance":1548,"validation":1556,"entrepreneurial":1559,"detachment":1577,"congestion":1578,"originality":1579,"augment":1585,"conjunction":1586,"recurrence":1595,"validity":1596,"anticipation":1600,"rationality":1601,"methodology":1609,"scarcity":1611,"accumulation":1617,"assertion":1623,"assortment":1626,"instability":1633,"adherence":1634,"conviction":1636,"mindfulness":1638,"socioeconomic":1639,"condemnation":1641,"relentless":1645,"compassionate":1658,"regulatory":1693,"prerequisite":1720,"validate":1736,"plight":1767,"dispute":1769,"comprehend":1786,"outright":1807,"diversify":1816,"outweigh":1829,"thorny":1838,"irrelevant":1839,"perfectionist":1841,"mandate":1849,"perpetuate":1861,"misconception":1864,"glacier":1871,"bolster":1906,"empower":1910,"rigor":1914,"variability":1932,"jargon":1990,"wield":2001,"monolingual":2016,"justifiable":2026,"neuroscience":2039,"leverage":2072,"respondent":2092,"solitude":2117,"affluent":2128,"inadequacy":2159,"flourish":2164,"advocacy":2176,"paradigm":2200,"overhaul":2201,"infringe":2234,"genre":2236,"erode":2242,"align":2246,"crave":2262,"inquiry":2278,"lavish":2280,"diplomacy":2283,"discourse":2290,"outperform":2371,"sprawl":2386,"stimuli":2400,"endorse":2421,"resentment":2430,"plagiarism":2500,"degradation":2513,"surveillance":2520,"deterioration":2549,"lucrative":2550,"intuitive":2552,"hypothetical":2562,"inauthentic":2582,"incalculable":2588,"tokenistic":2589,"judgmental":2601,"subconscious":2609,"paradoxical":2610,"accountable":2615,"pragmatic":2618,"demographic":2621,"reputable":2637,"traumatic":2641,"immaterial":2661,"anthropologist":2666,"causal":2673,"maladaptive":2677,"intrusive":2683,"deceptive":2691,"hectic":2693,"perceptual":2700,"sarcastic":2709,"atypical":2711,"inconclusive":2723,"obsessive":2732,"amiable":2733,"meticulous":2735,"adversarial":2739,"hierarchical":2742,"bureaucratic":2749,"incidental":2752,"evasive":2758,"therapeutic":2762,"rhetoric":2772,"deter":2795,"defer":2796,"subsistence":2802,"connotation":2803,"compulsion":2821,"omission":2822,"malnutrition":2823,"abolition":2841,"stereotypical":2852,"prominence":2855,"adversity":2869,"fragility":2871,"obscurity":2872,"entitlement":2887,"dysfunction":2888,"inclination":2890,"stance":2891,"transformative":2904,"institutional":2924,"pretension":2931,"perseverance":2946,"harassment":2947,"oppression":2948,"counterproductive":2949,"disparity":2957,"feasibility":2959,"subjectivity":2960,"indulgence":2963,"imposition":2965,"inhibition":2969,"impairment":2975,"absurdity":2980,"affiliation":2998,"embodiment":3020,"anonymity":3021,"intimidation":3027,"infringement":3031,"credibility":3036,"stagnation":3039,"allegation":3044,"counterintuitive":3049,"inequity":3060,"polarization":3061,"hindrance":3069,"frugality":3076,"intermediary":3077,"beneficiary":3078,"tertiary":3083,"sedentary":3107,"ruthless":3118,"accreditation":3134,"homogenize":3164,"inclusiveness":3167,"misinformation":3207,"replenishment":3214}));
+  const ADVANCED_DECKS = [
+  {
+    "id": "cet6-advanced-1",
+    "name": "真题进阶 · 1–50",
+    "cards": [
+      {
+        "w": "intervention",
+        "m": "干预；介入；干涉",
+        "r": ""
+      },
+      {
+        "w": "irrational",
+        "m": "不理性的；不合理的",
+        "r": ""
+      },
+      {
+        "w": "transformation",
+        "m": "转变；变革；转换",
+        "r": ""
+      },
+      {
+        "w": "esteem",
+        "m": "尊重；敬重；评价（self-esteem 自尊）",
+        "r": ""
+      },
+      {
+        "w": "stimulate",
+        "m": "刺激；激发；促进",
+        "r": ""
+      },
+      {
+        "w": "cultivate",
+        "m": "培养；培育；耕作",
+        "r": ""
+      },
+      {
+        "w": "individuality",
+        "m": "个性；独特性",
+        "r": ""
+      },
+      {
+        "w": "mortality",
+        "m": "死亡率；死亡的必然性",
+        "r": ""
+      },
+      {
+        "w": "interpretation",
+        "m": "解释；阐释；理解",
+        "r": ""
+      },
+      {
+        "w": "extinction",
+        "m": "灭绝；消亡；熄灭",
+        "r": ""
+      },
+      {
+        "w": "ethical",
+        "m": "伦理的；合乎道德的",
+        "r": ""
+      },
+      {
+        "w": "obsession",
+        "m": "执念；痴迷；困扰",
+        "r": ""
+      },
+      {
+        "w": "assessment",
+        "m": "评估；评价",
+        "r": ""
+      },
+      {
+        "w": "habitat",
+        "m": "栖息地；生存环境",
+        "r": ""
+      },
+      {
+        "w": "pesticide",
+        "m": "杀虫剂；农药",
+        "r": ""
+      },
+      {
+        "w": "fruitful",
+        "m": "富有成效的；多产的",
+        "r": ""
+      },
+      {
+        "w": "hardship",
+        "m": "艰难；困苦",
+        "r": ""
+      },
+      {
+        "w": "nutrient",
+        "m": "营养物；养分",
+        "r": ""
+      },
+      {
+        "w": "legacy",
+        "m": "遗产；遗留影响",
+        "r": ""
+      },
+      {
+        "w": "fulfillment",
+        "m": "实现；满足感；履行",
+        "r": ""
+      },
+      {
+        "w": "legislative",
+        "m": "立法的；有关立法机关的",
+        "r": ""
+      },
+      {
+        "w": "credential",
+        "m": "资格证书；资质；证明文件",
+        "r": ""
+      },
+      {
+        "w": "optimal",
+        "m": "最优的；最佳的",
+        "r": ""
+      },
+      {
+        "w": "sceptical",
+        "m": "持怀疑态度的（美式 skeptical）",
+        "r": ""
+      },
+      {
+        "w": "catastrophic",
+        "m": "灾难性的；造成严重损失的",
+        "r": ""
+      },
+      {
+        "w": "distinctive",
+        "m": "独特的；有辨识度的",
+        "r": ""
+      },
+      {
+        "w": "arguable",
+        "m": "可争论的；有理由认为的",
+        "r": ""
+      },
+      {
+        "w": "editorial",
+        "m": "编辑的；社论",
+        "r": ""
+      },
+      {
+        "w": "livelihood",
+        "m": "生计；谋生手段",
+        "r": ""
+      },
+      {
+        "w": "acclaim",
+        "m": "称赞；喝彩；高度评价",
+        "r": ""
+      },
+      {
+        "w": "mindset",
+        "m": "思维模式；心态",
+        "r": ""
+      },
+      {
+        "w": "discrimination",
+        "m": "歧视；辨别；区别对待",
+        "r": ""
+      },
+      {
+        "w": "compassion",
+        "m": "同情；悲悯",
+        "r": ""
+      },
+      {
+        "w": "advancement",
+        "m": "进步；晋升；推进",
+        "r": ""
+      },
+      {
+        "w": "metaphor",
+        "m": "隐喻；比喻",
+        "r": ""
+      },
+      {
+        "w": "individualistic",
+        "m": "个人主义的；强调个性的",
+        "r": ""
+      },
+      {
+        "w": "mechanism",
+        "m": "机制；机械装置；作用原理",
+        "r": ""
+      },
+      {
+        "w": "collaborative",
+        "m": "协作的；合作的",
+        "r": ""
+      },
+      {
+        "w": "outlet",
+        "m": "出口；释放途径；销售网点",
+        "r": ""
+      },
+      {
+        "w": "equity",
+        "m": "公平；股权；净值",
+        "r": ""
+      },
+      {
+        "w": "collective",
+        "m": "集体的；共同的；集体",
+        "r": ""
+      },
+      {
+        "w": "consciousness",
+        "m": "意识；知觉；觉悟",
+        "r": ""
+      },
+      {
+        "w": "antibiotic",
+        "m": "抗生素；抗菌的",
+        "r": ""
+      },
+      {
+        "w": "evolutionary",
+        "m": "进化的；演变的",
+        "r": ""
+      },
+      {
+        "w": "biodiversity",
+        "m": "生物多样性",
+        "r": ""
+      },
+      {
+        "w": "infrastructure",
+        "m": "基础设施；基础结构",
+        "r": ""
+      },
+      {
+        "w": "representation",
+        "m": "代表；表现；表征",
+        "r": ""
+      },
+      {
+        "w": "parity",
+        "m": "平等；同等；奇偶性",
+        "r": ""
+      },
+      {
+        "w": "alleviation",
+        "m": "缓解；减轻",
+        "r": ""
+      },
+      {
+        "w": "hostility",
+        "m": "敌意；敌对状态",
+        "r": ""
+      }
+    ]
+  },
+  {
+    "id": "cet6-advanced-2",
+    "name": "真题进阶 · 51–100",
+    "cards": [
+      {
+        "w": "infer",
+        "m": "推断；推知（infer from）",
+        "r": ""
+      },
+      {
+        "w": "reductive",
+        "m": "过度简化的；还原性的",
+        "r": ""
+      },
+      {
+        "w": "societal",
+        "m": "社会整体的；社会层面的",
+        "r": ""
+      },
+      {
+        "w": "epidemic",
+        "m": "流行病；广泛发生的",
+        "r": ""
+      },
+      {
+        "w": "foundational",
+        "m": "基础性的；奠基性的",
+        "r": ""
+      },
+      {
+        "w": "curriculum",
+        "m": "课程体系；课程设置",
+        "r": ""
+      },
+      {
+        "w": "attainable",
+        "m": "可达到的；可实现的",
+        "r": ""
+      },
+      {
+        "w": "fiscal",
+        "m": "财政的；财务年度的",
+        "r": ""
+      },
+      {
+        "w": "analytical",
+        "m": "分析的；善于分析的",
+        "r": ""
+      },
+      {
+        "w": "perceive",
+        "m": "感知；察觉；认为",
+        "r": ""
+      },
+      {
+        "w": "submissive",
+        "m": "顺从的；服从的",
+        "r": ""
+      },
+      {
+        "w": "responsive",
+        "m": "反应迅速的；积极回应的",
+        "r": ""
+      },
+      {
+        "w": "manipulative",
+        "m": "善于操控他人的；操纵性的",
+        "r": ""
+      },
+      {
+        "w": "viable",
+        "m": "可行的；能够存活的",
+        "r": ""
+      },
+      {
+        "w": "disruptive",
+        "m": "扰乱性的；颠覆性的",
+        "r": ""
+      },
+      {
+        "w": "immersive",
+        "m": "沉浸式的；令人投入的",
+        "r": ""
+      },
+      {
+        "w": "simplistic",
+        "m": "过度简单化的",
+        "r": ""
+      },
+      {
+        "w": "linguistic",
+        "m": "语言的；语言学的",
+        "r": ""
+      },
+      {
+        "w": "sustainability",
+        "m": "可持续性",
+        "r": ""
+      },
+      {
+        "w": "individualism",
+        "m": "个人主义；个体主义",
+        "r": ""
+      },
+      {
+        "w": "fertility",
+        "m": "生育能力；肥沃程度",
+        "r": ""
+      },
+      {
+        "w": "aversion",
+        "m": "厌恶；反感（aversion to）",
+        "r": ""
+      },
+      {
+        "w": "precision",
+        "m": "精确；精密度",
+        "r": ""
+      },
+      {
+        "w": "emergence",
+        "m": "出现；兴起；涌现",
+        "r": ""
+      },
+      {
+        "w": "ventilation",
+        "m": "通风；换气",
+        "r": ""
+      },
+      {
+        "w": "tolerance",
+        "m": "宽容；耐受性；容差",
+        "r": ""
+      },
+      {
+        "w": "validation",
+        "m": "验证；确认；认可",
+        "r": ""
+      },
+      {
+        "w": "entrepreneurial",
+        "m": "创业的；具有企业家精神的",
+        "r": ""
+      },
+      {
+        "w": "detachment",
+        "m": "分离；超然；冷漠",
+        "r": ""
+      },
+      {
+        "w": "congestion",
+        "m": "拥堵；充血",
+        "r": ""
+      },
+      {
+        "w": "originality",
+        "m": "原创性；独创性",
+        "r": ""
+      },
+      {
+        "w": "augment",
+        "m": "增加；增强；扩充",
+        "r": ""
+      },
+      {
+        "w": "conjunction",
+        "m": "结合；连词（in conjunction with）",
+        "r": ""
+      },
+      {
+        "w": "recurrence",
+        "m": "复发；再次发生",
+        "r": ""
+      },
+      {
+        "w": "validity",
+        "m": "有效性；效度",
+        "r": ""
+      },
+      {
+        "w": "anticipation",
+        "m": "预期；期待",
+        "r": ""
+      },
+      {
+        "w": "rationality",
+        "m": "理性；合理性",
+        "r": ""
+      },
+      {
+        "w": "methodology",
+        "m": "方法论；研究方法体系",
+        "r": ""
+      },
+      {
+        "w": "scarcity",
+        "m": "稀缺；不足",
+        "r": ""
+      },
+      {
+        "w": "accumulation",
+        "m": "积累；堆积",
+        "r": ""
+      },
+      {
+        "w": "assertion",
+        "m": "断言；主张",
+        "r": ""
+      },
+      {
+        "w": "assortment",
+        "m": "各种各样的东西；组合",
+        "r": ""
+      },
+      {
+        "w": "instability",
+        "m": "不稳定性；动荡",
+        "r": ""
+      },
+      {
+        "w": "adherence",
+        "m": "遵守；坚持；附着（adherence to）",
+        "r": ""
+      },
+      {
+        "w": "conviction",
+        "m": "坚定信念；定罪",
+        "r": ""
+      },
+      {
+        "w": "mindfulness",
+        "m": "正念；专注于当下",
+        "r": ""
+      },
+      {
+        "w": "socioeconomic",
+        "m": "社会经济的",
+        "r": ""
+      },
+      {
+        "w": "condemnation",
+        "m": "谴责；定罪",
+        "r": ""
+      },
+      {
+        "w": "relentless",
+        "m": "持续不懈的；毫不留情的",
+        "r": ""
+      },
+      {
+        "w": "compassionate",
+        "m": "富有同情心的；仁慈的",
+        "r": ""
+      }
+    ]
+  },
+  {
+    "id": "cet6-advanced-3",
+    "name": "真题进阶 · 101–150",
+    "cards": [
+      {
+        "w": "regulatory",
+        "m": "监管的；调节的",
+        "r": ""
+      },
+      {
+        "w": "prerequisite",
+        "m": "先决条件；必备条件",
+        "r": ""
+      },
+      {
+        "w": "validate",
+        "m": "验证；确认有效；认可",
+        "r": ""
+      },
+      {
+        "w": "plight",
+        "m": "困境；苦境",
+        "r": ""
+      },
+      {
+        "w": "dispute",
+        "m": "争议；争论；质疑",
+        "r": ""
+      },
+      {
+        "w": "comprehend",
+        "m": "理解；领会",
+        "r": ""
+      },
+      {
+        "w": "outright",
+        "m": "彻底地；直截了当的",
+        "r": ""
+      },
+      {
+        "w": "diversify",
+        "m": "使多样化；分散",
+        "r": ""
+      },
+      {
+        "w": "outweigh",
+        "m": "超过；比……更重要",
+        "r": ""
+      },
+      {
+        "w": "thorny",
+        "m": "棘手的；多刺的",
+        "r": ""
+      },
+      {
+        "w": "irrelevant",
+        "m": "不相关的；无关紧要的",
+        "r": ""
+      },
+      {
+        "w": "perfectionist",
+        "m": "完美主义者",
+        "r": ""
+      },
+      {
+        "w": "mandate",
+        "m": "授权；正式命令；任期授权",
+        "r": ""
+      },
+      {
+        "w": "perpetuate",
+        "m": "使持续；使长期存在",
+        "r": ""
+      },
+      {
+        "w": "misconception",
+        "m": "误解；错误观念",
+        "r": ""
+      },
+      {
+        "w": "glacier",
+        "m": "冰川",
+        "r": ""
+      },
+      {
+        "w": "bolster",
+        "m": "加强；支撑；鼓舞",
+        "r": ""
+      },
+      {
+        "w": "empower",
+        "m": "赋予权力；使有能力",
+        "r": ""
+      },
+      {
+        "w": "rigor",
+        "m": "严谨；严格；严酷（英式 rigour）",
+        "r": ""
+      },
+      {
+        "w": "variability",
+        "m": "变异性；可变性",
+        "r": ""
+      },
+      {
+        "w": "jargon",
+        "m": "行话；专业术语",
+        "r": ""
+      },
+      {
+        "w": "wield",
+        "m": "行使（权力）；挥舞",
+        "r": ""
+      },
+      {
+        "w": "monolingual",
+        "m": "仅使用一种语言的",
+        "r": ""
+      },
+      {
+        "w": "justifiable",
+        "m": "有正当理由的；可以辩护的",
+        "r": ""
+      },
+      {
+        "w": "neuroscience",
+        "m": "神经科学",
+        "r": ""
+      },
+      {
+        "w": "leverage",
+        "m": "杠杆作用；利用（优势或资源）",
+        "r": ""
+      },
+      {
+        "w": "respondent",
+        "m": "应答者；调查受访者；被申请人",
+        "r": ""
+      },
+      {
+        "w": "solitude",
+        "m": "独处；孤寂",
+        "r": ""
+      },
+      {
+        "w": "affluent",
+        "m": "富裕的；丰裕的",
+        "r": ""
+      },
+      {
+        "w": "inadequacy",
+        "m": "不足；不充分",
+        "r": ""
+      },
+      {
+        "w": "flourish",
+        "m": "繁荣；茁壮成长；挥舞",
+        "r": ""
+      },
+      {
+        "w": "advocacy",
+        "m": "倡导；支持",
+        "r": ""
+      },
+      {
+        "w": "paradigm",
+        "m": "范式；典型模式",
+        "r": ""
+      },
+      {
+        "w": "overhaul",
+        "m": "彻底检修；全面改革",
+        "r": ""
+      },
+      {
+        "w": "infringe",
+        "m": "侵犯；违反（infringe on）",
+        "r": ""
+      },
+      {
+        "w": "genre",
+        "m": "体裁；类型",
+        "r": ""
+      },
+      {
+        "w": "erode",
+        "m": "侵蚀；逐渐削弱",
+        "r": ""
+      },
+      {
+        "w": "align",
+        "m": "对齐；使一致（align with）",
+        "r": ""
+      },
+      {
+        "w": "crave",
+        "m": "渴望；迫切需要",
+        "r": ""
+      },
+      {
+        "w": "inquiry",
+        "m": "询问；调查；探究",
+        "r": ""
+      },
+      {
+        "w": "lavish",
+        "m": "奢华的；慷慨给予",
+        "r": ""
+      },
+      {
+        "w": "diplomacy",
+        "m": "外交；交际手腕",
+        "r": ""
+      },
+      {
+        "w": "discourse",
+        "m": "话语；论述；交谈",
+        "r": ""
+      },
+      {
+        "w": "outperform",
+        "m": "表现超过；胜过",
+        "r": ""
+      },
+      {
+        "w": "sprawl",
+        "m": "无序扩张；蔓延；伸展",
+        "r": ""
+      },
+      {
+        "w": "stimuli",
+        "m": "刺激物（stimulus 的复数）",
+        "r": ""
+      },
+      {
+        "w": "endorse",
+        "m": "支持；认可；签署背书",
+        "r": ""
+      },
+      {
+        "w": "resentment",
+        "m": "怨恨；不满",
+        "r": ""
+      },
+      {
+        "w": "plagiarism",
+        "m": "剽窃；抄袭",
+        "r": ""
+      },
+      {
+        "w": "degradation",
+        "m": "退化；降解；贬低",
+        "r": ""
+      }
+    ]
+  },
+  {
+    "id": "cet6-advanced-4",
+    "name": "真题进阶 · 151–200",
+    "cards": [
+      {
+        "w": "surveillance",
+        "m": "监视；监控",
+        "r": ""
+      },
+      {
+        "w": "deterioration",
+        "m": "恶化；退化",
+        "r": ""
+      },
+      {
+        "w": "lucrative",
+        "m": "利润丰厚的；赚钱的",
+        "r": ""
+      },
+      {
+        "w": "intuitive",
+        "m": "直觉的；易于理解的",
+        "r": ""
+      },
+      {
+        "w": "hypothetical",
+        "m": "假设的；假定的",
+        "r": ""
+      },
+      {
+        "w": "inauthentic",
+        "m": "不真实的；不真诚的",
+        "r": ""
+      },
+      {
+        "w": "incalculable",
+        "m": "无法估量的；不可计算的",
+        "r": ""
+      },
+      {
+        "w": "tokenistic",
+        "m": "象征性的；流于形式的",
+        "r": ""
+      },
+      {
+        "w": "judgmental",
+        "m": "爱评判他人的；武断的",
+        "r": ""
+      },
+      {
+        "w": "subconscious",
+        "m": "潜意识；潜意识的",
+        "r": ""
+      },
+      {
+        "w": "paradoxical",
+        "m": "自相矛盾的；似是而非的",
+        "r": ""
+      },
+      {
+        "w": "accountable",
+        "m": "负有责任的；须作交代的",
+        "r": ""
+      },
+      {
+        "w": "pragmatic",
+        "m": "务实的；实用主义的",
+        "r": ""
+      },
+      {
+        "w": "demographic",
+        "m": "人口统计的；人口群体",
+        "r": ""
+      },
+      {
+        "w": "reputable",
+        "m": "声誉良好的",
+        "r": ""
+      },
+      {
+        "w": "traumatic",
+        "m": "造成创伤的；创伤性的",
+        "r": ""
+      },
+      {
+        "w": "immaterial",
+        "m": "不重要的；非物质的",
+        "r": ""
+      },
+      {
+        "w": "anthropologist",
+        "m": "人类学家",
+        "r": ""
+      },
+      {
+        "w": "causal",
+        "m": "因果的；具有因果关系的",
+        "r": ""
+      },
+      {
+        "w": "maladaptive",
+        "m": "适应不良的",
+        "r": ""
+      },
+      {
+        "w": "intrusive",
+        "m": "侵扰的；强行介入的",
+        "r": ""
+      },
+      {
+        "w": "deceptive",
+        "m": "欺骗性的；误导性的",
+        "r": ""
+      },
+      {
+        "w": "hectic",
+        "m": "忙乱的；繁忙紧张的",
+        "r": ""
+      },
+      {
+        "w": "perceptual",
+        "m": "知觉的；感知的",
+        "r": ""
+      },
+      {
+        "w": "sarcastic",
+        "m": "讽刺的；挖苦的",
+        "r": ""
+      },
+      {
+        "w": "atypical",
+        "m": "非典型的",
+        "r": ""
+      },
+      {
+        "w": "inconclusive",
+        "m": "无法得出定论的；不确定的",
+        "r": ""
+      },
+      {
+        "w": "obsessive",
+        "m": "强迫性的；过度痴迷的",
+        "r": ""
+      },
+      {
+        "w": "amiable",
+        "m": "和蔼可亲的",
+        "r": ""
+      },
+      {
+        "w": "meticulous",
+        "m": "一丝不苟的；极仔细的",
+        "r": ""
+      },
+      {
+        "w": "adversarial",
+        "m": "对抗性的；敌对的",
+        "r": ""
+      },
+      {
+        "w": "hierarchical",
+        "m": "分层的；等级制的",
+        "r": ""
+      },
+      {
+        "w": "bureaucratic",
+        "m": "官僚的；行政体系的",
+        "r": ""
+      },
+      {
+        "w": "incidental",
+        "m": "附带的；偶然发生的",
+        "r": ""
+      },
+      {
+        "w": "evasive",
+        "m": "回避的；闪烁其词的",
+        "r": ""
+      },
+      {
+        "w": "therapeutic",
+        "m": "治疗的；有疗效的",
+        "r": ""
+      },
+      {
+        "w": "rhetoric",
+        "m": "修辞；言辞；说服性表达",
+        "r": ""
+      },
+      {
+        "w": "deter",
+        "m": "阻止；威慑（deter from）",
+        "r": ""
+      },
+      {
+        "w": "defer",
+        "m": "推迟；服从（defer to）",
+        "r": ""
+      },
+      {
+        "w": "subsistence",
+        "m": "生存；最低生活所需",
+        "r": ""
+      },
+      {
+        "w": "connotation",
+        "m": "隐含意义；联想意义",
+        "r": ""
+      },
+      {
+        "w": "compulsion",
+        "m": "强迫；难以抗拒的冲动",
+        "r": ""
+      },
+      {
+        "w": "omission",
+        "m": "遗漏；省略",
+        "r": ""
+      },
+      {
+        "w": "malnutrition",
+        "m": "营养不良",
+        "r": ""
+      },
+      {
+        "w": "abolition",
+        "m": "废除；取消",
+        "r": ""
+      },
+      {
+        "w": "stereotypical",
+        "m": "刻板印象式的；典型而模式化的",
+        "r": ""
+      },
+      {
+        "w": "prominence",
+        "m": "突出；显著；重要地位",
+        "r": ""
+      },
+      {
+        "w": "adversity",
+        "m": "逆境；不幸",
+        "r": ""
+      },
+      {
+        "w": "fragility",
+        "m": "脆弱性；易碎性",
+        "r": ""
+      },
+      {
+        "w": "obscurity",
+        "m": "默默无闻；晦涩；模糊",
+        "r": ""
+      }
+    ]
+  },
+  {
+    "id": "cet6-advanced-5",
+    "name": "真题进阶 · 201–242",
+    "cards": [
+      {
+        "w": "entitlement",
+        "m": "权利；应得资格；理所当然感",
+        "r": ""
+      },
+      {
+        "w": "dysfunction",
+        "m": "功能障碍；失调",
+        "r": ""
+      },
+      {
+        "w": "inclination",
+        "m": "倾向；意愿；斜度",
+        "r": ""
+      },
+      {
+        "w": "stance",
+        "m": "立场；姿态",
+        "r": ""
+      },
+      {
+        "w": "transformative",
+        "m": "具有变革作用的",
+        "r": ""
+      },
+      {
+        "w": "institutional",
+        "m": "制度的；机构的",
+        "r": ""
+      },
+      {
+        "w": "pretension",
+        "m": "自命不凡；虚饰；主张",
+        "r": ""
+      },
+      {
+        "w": "perseverance",
+        "m": "坚持不懈；毅力",
+        "r": ""
+      },
+      {
+        "w": "harassment",
+        "m": "骚扰；侵扰",
+        "r": ""
+      },
+      {
+        "w": "oppression",
+        "m": "压迫；压制",
+        "r": ""
+      },
+      {
+        "w": "counterproductive",
+        "m": "适得其反的",
+        "r": ""
+      },
+      {
+        "w": "disparity",
+        "m": "差距；悬殊",
+        "r": ""
+      },
+      {
+        "w": "feasibility",
+        "m": "可行性",
+        "r": ""
+      },
+      {
+        "w": "subjectivity",
+        "m": "主观性",
+        "r": ""
+      },
+      {
+        "w": "indulgence",
+        "m": "纵容；沉溺；享受",
+        "r": ""
+      },
+      {
+        "w": "imposition",
+        "m": "强加；施加；不合理的要求",
+        "r": ""
+      },
+      {
+        "w": "inhibition",
+        "m": "抑制；拘束",
+        "r": ""
+      },
+      {
+        "w": "impairment",
+        "m": "损害；功能障碍",
+        "r": ""
+      },
+      {
+        "w": "absurdity",
+        "m": "荒谬；荒唐",
+        "r": ""
+      },
+      {
+        "w": "affiliation",
+        "m": "隶属；联系；成员关系",
+        "r": ""
+      },
+      {
+        "w": "embodiment",
+        "m": "体现；化身",
+        "r": ""
+      },
+      {
+        "w": "anonymity",
+        "m": "匿名；不具名状态",
+        "r": ""
+      },
+      {
+        "w": "intimidation",
+        "m": "恐吓；威慑",
+        "r": ""
+      },
+      {
+        "w": "infringement",
+        "m": "侵犯；侵害；违反",
+        "r": ""
+      },
+      {
+        "w": "credibility",
+        "m": "可信度；公信力",
+        "r": ""
+      },
+      {
+        "w": "stagnation",
+        "m": "停滞；不景气",
+        "r": ""
+      },
+      {
+        "w": "allegation",
+        "m": "指控；未经证实的说法",
+        "r": ""
+      },
+      {
+        "w": "counterintuitive",
+        "m": "违反直觉的",
+        "r": ""
+      },
+      {
+        "w": "inequity",
+        "m": "不公平；不公正",
+        "r": ""
+      },
+      {
+        "w": "polarization",
+        "m": "两极分化；极化",
+        "r": ""
+      },
+      {
+        "w": "hindrance",
+        "m": "阻碍；障碍",
+        "r": ""
+      },
+      {
+        "w": "frugality",
+        "m": "节俭；节约",
+        "r": ""
+      },
+      {
+        "w": "intermediary",
+        "m": "中间人；中介",
+        "r": ""
+      },
+      {
+        "w": "beneficiary",
+        "m": "受益人；受惠者",
+        "r": ""
+      },
+      {
+        "w": "tertiary",
+        "m": "第三的；高等教育的",
+        "r": ""
+      },
+      {
+        "w": "sedentary",
+        "m": "久坐的；定居不动的",
+        "r": ""
+      },
+      {
+        "w": "ruthless",
+        "m": "无情的；残酷的",
+        "r": ""
+      },
+      {
+        "w": "accreditation",
+        "m": "认证；资质认可",
+        "r": ""
+      },
+      {
+        "w": "homogenize",
+        "m": "使同质化；使均匀",
+        "r": ""
+      },
+      {
+        "w": "inclusiveness",
+        "m": "包容性",
+        "r": ""
+      },
+      {
+        "w": "misinformation",
+        "m": "错误信息；不实信息",
+        "r": ""
+      },
+      {
+        "w": "replenishment",
+        "m": "补充；补给",
+        "r": ""
+      }
+    ]
+  }
+];
+  DECKS.unshift(...ADVANCED_DECKS);
+
   const TOTAL_WORDS = DECKS.reduce((n, d) => n + d.cards.length, 0);
 
   /* ---------- today task constants ---------- */
@@ -5103,7 +6349,10 @@ SOFTWARE.
     wrong.sort((a, b) => a.due - b.due || b.lapse - a.lapse);
     const wrongTake = wrong.slice(0, WRONG_CAP).map(e => e.item);
     // 保持错词、到期复习原有优先级；仅按真题排名调整未学新词。
-    fresh.sort((a, b) => (CORE_RANK.get(a.w.toLowerCase()) ?? Infinity) - (CORE_RANK.get(b.w.toLowerCase()) ?? Infinity));
+    const priority = c => ADVANCED_RANK.has(c.w.toLowerCase())
+      ? ADVANCED_RANK.get(c.w.toLowerCase())
+      : 10000 + (CORE_RANK.get(c.w.toLowerCase()) ?? Infinity);
+    fresh.sort((a, b) => priority(a) - priority(b));
     const freshTake = fresh.slice(0, FRESH_CAP);
     const queue = wrongTake.concat(review, freshTake);
     return {
@@ -5295,7 +6544,7 @@ SOFTWARE.
     if (e.key === "3") rate("know");
   });
 
-  $("picker-sub").textContent = "六级词汇 · 共 " + TOTAL_WORDS + " 词 · 真题核心优先";
+  $("picker-sub").textContent = "六级词汇 · 共 " + TOTAL_WORDS + " 词 · 真题进阶优先";
   showPicker();
 
   /* ---- service worker (PWA 离线缓存,file:// 下静默失败无害) ---- */
