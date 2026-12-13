@@ -1,6 +1,6 @@
 /* Static app shell. Keep each release atomic for offline clients. */
 const PREFIX = 'fangge-cards-';
-const CACHE = PREFIX + 'v8';
+const CACHE = PREFIX + 'v9';
 const ROOT = self.registration.scope;
 const ASSETS = ['./','./index.html','./style.css','./bank.js','./core.js','./app.js','./glass.js',
   './manifest.webmanifest','./icon-192.png','./icon-512.png','./maskable-512.png','./apple-touch-icon.png'];
@@ -20,6 +20,7 @@ self.addEventListener('fetch',event=>{
   if (request.method!=='GET') return;
   const url=new URL(request.url);
   url.search='';
+  url.hash='';
   if (!urls.has(url.href)) return;
   event.respondWith(caches.open(CACHE).then(async cache=>{
     const hit=await cache.match(url.href);

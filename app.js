@@ -115,11 +115,80 @@
     const l = el('label','',title);
     l.append(field); return l;
   };
+  const features = {
+    errors: ['回看与巩固', '错词本', '筛出还没掌握的词，或翻看全部错词。'],
+    skipped: ['词库管理', '已跳过的熟词', '跳过的词不会进入新词或复习任务。'],
+    calendar: ['学习记录', '学习日历', '回看每天学了多少，也为接下来七天留出复习时间。'],
+    pairs: ['专项练习', '易混词填空', '在句子里分清形近词。不计入每日进度。'],
+    plan: ['学习设置', '每日计划', '调节每日新词节奏，不漏掉已经到期的复习。'],
+    backup: ['本机数据', '备份与恢复', '学习进度留在当前浏览器，换设备前记得导出。']
+  };
+  const routes = new Set(['home','library','menu',...Object.keys(features)]);
+  const routeOf = () => {
+    const key = location.hash.slice(1);
+    return routes.has(key) ? key : 'home';
+  };
+  let route = routeOf(), routeVersion = 0, sessionOrigin = 'home', pendingRoute = null;
+  const pageBody = $('pageBody');
   function view(target) {
-    for (const id of ['home','study','finish']) $(id).hidden = id !== target;
-    $('app').classList.toggle('playing',target !== 'home');
+    const playing = target === 'study' || target === 'finish';
+    for (const id of ['home','library','menu','feature','study','finish']) $(id).hidden = id !== target;
+    $('shell').hidden = playing;
+    $('app').classList.toggle('playing', playing);
     window.scrollTo(0,0);
   }
+  function fillPage(...items) {
+    pageBody.replaceChildren(...items.filter(Boolean));
+  }
+  function showRoute(focus = false) {
+    const sub = features[route];
+    const target = sub ? 'feature' : route;
+    view(target);
+    $('featureTitle').textContent = sub?.[1] || '';
+    $('featureIntro').textContent = sub?.[2] || '';
+    $('featureLabel').textContent = sub?.[0] || '';
+    document.title = route === 'home' ? '方格记忆卡' : (sub?.[1] || (route === 'library' ? '词库' : '菜单')) + ' · 方格记忆卡';
+    const tab = route === 'skipped' ? 'library' : sub && route !== 'pairs' ? 'menu' : route;
+    for (const a of $('shell').querySelectorAll('nav a')) {
+      if (a.hash === '#'+tab) a.setAttribute('aria-current', a.hash === '#'+route ? 'page' : 'true');
+      else a.removeAttribute('aria-current');
+    }
+    pageBody.replaceChildren();
+    if (route === 'home') renderHome();
+    if (route === 'library') { renderHome(); books(); }
+    if (sub) renderFeature[route]();
+    if (focus) $(target+'Title').focus({preventScroll:true});
+  }
+  function navigate(key, fromHistory = false) {
+    if (busy && !timer) {
+      if (fromHistory) {
+        pendingRoute = key;
+        setTimeout(applyPendingRoute, 60);
+      }
+      return;
+    }
+    if (session) {
+      invalidate();session=null;busy=false;lastAction=null;
+    }
+    close();
+    if (!fromHistory && routeOf() !== key) history.pushState(null,'','#'+key);
+    route = key;routeVersion++;
+    refresh();showRoute(true);
+  }
+  function applyPendingRoute() {
+    if (!pendingRoute) return;
+    if (busy && !timer) { setTimeout(applyPendingRoute,60);return; }
+    const next=pendingRoute;pendingRoute=null;
+    if (routeOf()===next && next!==route) navigate(next,true);
+  }
+  window.addEventListener('hashchange',()=>{if(routeOf()!==route)navigate(routeOf(),true);});
+  document.addEventListener('click',e=>{
+    const a=e.target.closest('a[href^="#"]');
+    if (!a || !routes.has(a.hash.slice(1)) || e.button!==0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();navigate(a.hash.slice(1));
+  });
+  const renderFeature = {};
+  for (const key of Object.keys(features)) actions[key]=()=>navigate(key);
   function refresh() {
     try { return db.refresh(); }
     catch (err) { warning(err.message || '无法刷新本机进度'); return false; }
@@ -198,6 +267,7 @@
     const p = F.build(cat,s,renderedDay);
     const {fresh,stats,target} = p;
     const done = F.total(stats);
+    $('ledgerDate').textContent = dateText(renderedDay);
     $('subtitle').textContent = '六级词汇 · 已学 '+F.count(s)+' / '+cat.all.length;
     $('skippedBtnLabel').textContent = '已跳过 '+s.skipped.length;
     $('missCount').textContent = cat.all.filter(c=>state(c)?.misses && !s.skipped.includes(c.w)).length;
@@ -222,7 +292,6 @@
     $('extra').hidden = p.queue.length>0 || !p.left;
     if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+' 词';
     if (!p.queue.length && !p.left && stats.fresh < target) $('detail').textContent = '当前范围没有新词，可在计划中调整';
-    books();
   }
   async function changeMode(k) {
     if (busy) return;
@@ -235,7 +304,8 @@
     } else renderHome();
   }
   actions.mode = () => modal('练习方式', choices(modes,session.mode,changeMode),note('切换后从当前单词继续，已完成的评分不变。'));
-  actions.plan = () => {
+  renderFeature.plan = () => {
+    const version=routeVersion;
     const s = data().settings;
     const limit = el('input');
     Object.assign(limit,{type:'number',min:0,max:100,step:1,inputMode:'numeric',value:s.limit});
@@ -248,9 +318,11 @@
         d.settings.filter=filter.value;
         if (d.days[F.day()]) d.days[F.day()].extra=0;
       });
-      close();renderHome();
+      renderHome();
+      if (routeVersion===version) navigate('home');
+      toast('每日计划已保存');
     },'primary');
-    modal('每日计划',formLabel('每天的新词数',limit),formLabel('新词范围',filter),
+    fillPage(formLabel('每天的新词数',limit),formLabel('新词范围',filter),
       note('每天按本地零点换日。设为 0 可只复习。筛选仅影响新词，所有词组的到期复习都会保留。'),
       note('按组学习也计入今日进度。保存后按新目标重算，取消今天尚未使用的追加名额。'),save);
   };
@@ -276,13 +348,17 @@
   function leave() {
     if (busy && !timer) return;
     invalidate();session=null;busy=false;lastAction=null;
-    close();refresh();view('home');renderHome();
+    close();refresh();route=sessionOrigin;showRoute(true);
   }
   actions.home = leave;
   function begin(queue,title,practice=false) {
     if (busy || !queue.length) return;
     invalidate();close();
     const s=data();
+    sessionOrigin=route;
+    const backLabel=features[route]?.[1] || (route==='library'?'词库':'首页');
+    $('studyReturnLabel').textContent='‹ '+backLabel;
+    $('return').textContent='返回'+backLabel;
     session = { queue:queue.slice(), title, practice, mode:s.settings.mode,
       epoch:s.epoch, day:F.day(), pos:0, round:1, ratings:[], first:[], missed:[], skipped:0,
       retried:0, corrected:0, seen:new Map(queue.map(c=>[c.w,state(c)])) };
@@ -509,7 +585,7 @@
       await db.update(d=>{guard(d,s,c);d.skipped.push(c.w);});
       lastAction={skip:true,c,session:snapshot(s)};
       s.ratings[s.pos]='skipped';s.skipped++;
-      toast('已跳过，可在词库中恢复');advance();
+      toast('已跳过，可在「已跳过的熟词」中恢复');advance();
     } finally { busy=false; }
   };
   function finish() {
@@ -525,7 +601,7 @@
     progress($('reviewGrid'),s.first.map(x=>x.c),s.first.map(x=>x.k));
     const p=F.build(cat,data(),F.day());
     const next=forecast()[0];
-    $('dueLine').textContent=n ? (s.practice?'点方格回看释义':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+' 词':'今日计划已完成')+' · 明日待复习 '+next+' 词') : '可在词库的「已跳过」中恢复';
+    $('dueLine').textContent=n ? (s.practice?'点方格回看释义':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+' 词':'今日计划已完成')+' · 明日待复习 '+next+' 词') : '可在「已跳过的熟词」中恢复';
     $('retry').hidden=!weak.length;
     $('retryLabel').textContent='只练红灰格 · '+weak.length+' 词';
     document.querySelector('[data-action="again"]').hidden=!n;
@@ -540,7 +616,7 @@
   actions.retry=()=>replay(true);
   actions.again=()=>replay(false);
 
-  // Dialogs are created from text nodes. Imported data never becomes HTML.
+  // Word details stay contextual so the current card, search or filter survives.
   function entry(c,back,reviewOnly=false) {
     if (busy) return;
     const st=state(c), skipped=data().skipped.includes(c.w);
@@ -555,7 +631,7 @@
         d.skipped=d.skipped.filter(w=>w!==c.w);
         if (!skipped) d.skipped.push(c.w);
       });
-      renderHome();if (back) back(); else close();
+      renderHome();if (back) back(); else {close(); if(route==='library')books();}
     });
     modal('词卡回看',box,stats,other?row(audio,other):audio,
       !reviewOnly && !skipped && button('单词加练',()=>begin([c],'单词加练',true),'primary'),
@@ -571,24 +647,24 @@
     let matches;
     const drawList=()=>{
       matches=filtered(words,search.value);
-      wordList(list,matches,c=>entry(c,()=>notebook(type,search.value)),search.value?'没有匹配的词':type==='skip'?'还没有跳过的熟词':type==='active'?'当前没有未掌握的错词':'暂时没有错词记录');
+      wordList(list,matches,c=>entry(c,()=>{close();notebook(type,search.value);}),search.value?'没有匹配的词':type==='skip'?'还没有跳过的熟词':type==='active'?'当前没有未掌握的错词':'暂时没有错词记录');
       go.hidden=!matches.length;
       go.querySelector('span').textContent='加练这 '+matches.length+' 词';
     };
     search.addEventListener('input',drawList);
     drawList();
     const keepFocus = tabs.contains(document.activeElement);
-    modal(type==='skip'?'已跳过的熟词':'错词本',
+    fillPage(
       type!=='skip' && choices([['active','待巩固 '+active.length],['all','全部错词 '+errors.length]],type,k=>notebook(k,search.value,tabs),tabs,'错词筛选'),
       note(type==='skip'?'点击词条恢复。跳过期间不安排新词或复习。':'自由加练不改变复习安排。历史记录包含已在二刷答对的词。'),
       (words.length || query) && search,type!=='skip' && go,list);
     if (keepFocus) tabs.querySelector('[aria-checked=true]').focus({preventScroll:true});
   }
-  actions.errors=()=>{
+  renderFeature.errors=()=>{
     const active=cat.all.some(c=>state(c)?.lapse && !data().skipped.includes(c.w));
     notebook(active?'active':'all');
   };
-  actions.skipped=()=>notebook('skip');
+  renderFeature.skipped=()=>notebook('skip');
   function shuffle(items) {
     const out=items.slice();
     for (let i=out.length-1;i>0;i--) {
@@ -598,19 +674,23 @@
     return out;
   }
   // One question per pair. This optional drill does not grade a scheduled card.
-  actions.pairs=()=>{
+  function startPairs(){
     const pairs=cat.all.filter(c=>c.pair && c.w<c.pair);
     drill(shuffle(pairs.map(c=>Math.random()<.5?c:byName(c.pair))));
   };
+  renderFeature.pairs=()=>fillPage(
+    el('h2','','选出句子里最合适的词'),
+    note('每组抽一道题，答完可查看区别并重练错题。离开本页会结束这一组。'),
+    button('开始 16 组练习',startPairs,'primary'));
   function drill(words) {
     let index=0;
     const mistakes=[];
     function next() {
       if (index===words.length) {
-        modal('易混词填空',el('h3','', '答对 '+(words.length-mistakes.length)+' / '+words.length+' 题'),
+        fillPage(el('h3','', '答对 '+(words.length-mistakes.length)+' / '+words.length+' 题'),
           ...mistakes.map(c=>note(c.phrase+' · '+c.compare)),
           mistakes.length && button('重练错题',()=>drill(shuffle(mistakes)),'primary'),
-          button('再来一组',actions.pairs,mistakes.length?'outline':'primary'));
+          button('再来一组',startPairs,mistakes.length?'outline':'primary'));
         return;
       }
       const c=words[index++];
@@ -634,7 +714,7 @@
         proceed.focus({preventScroll:true});
       };
       for (const w of shuffle([c.w,c.pair])) options.append(button(w,()=>pick(w)));
-      modal('易混词填空',note('第 '+index+' / '+words.length+' 题 · 自由练习，不改进度'),prompt,options,feedback,proceed);
+      fillPage(note('第 '+index+' / '+words.length+' 题 · 自由练习，不改进度'),prompt,options,feedback,proceed);
       options.firstElementChild.focus({preventScroll:true});
     }
     next();
@@ -649,20 +729,21 @@
     }
     return days;
   }
-  function calendar(selected=F.day()) {
+  function calendar(selected=F.day(), focus) {
     const date=F.dateOf(selected),y=date.getUTCFullYear(),m=date.getUTCMonth();
     const first=new Date(Date.UTC(y,m,1));
     const offset=(first.getUTCDay()+6)%7;
     const length=new Date(Date.UTC(y,m+1,0)).getUTCDate();
-    const shift=delta=>calendar(Date.UTC(y,m+delta,1)/86400000);
-    const head=row(button('上月',()=>shift(-1),'link'), button(y+' 年 '+(m+1)+' 月',()=>calendar(),'quiet'),button('下月',()=>shift(1),'link'));
+    const shift=delta=>calendar(Date.UTC(y,m+delta,1)/86400000,delta<0?'prev':'next');
+    const head=row(button('上月',()=>shift(-1),'link'), button(y+' 年 '+(m+1)+' 月',()=>calendar(F.day(),'reset'),'quiet'),button('下月',()=>shift(1),'link'));
+    head.children[1].setAttribute('aria-label',y+' 年 '+(m+1)+' 月，返回今天');
     const grid=el('div','calendar');
     for (const name of '一二三四五六日') grid.append(el('small','',name));
     for (let i=0;i<offset;i++) grid.append(el('span'));
     for (let j=1;j<=length;j++) {
       const day=Date.UTC(y,m,j)/86400000;
       const n=F.total(data().days[day]||F.emptyDay());
-      const b=button(j,()=>calendar(day),(n?'has ':'')+(day===F.day()?'today':''));
+      const b=button(j,()=>calendar(day,'day'),(n?'has ':'')+(day===F.day()?'today':''));
       b.append(el('b','',n||''));
       b.setAttribute('aria-pressed',String(day===selected));
       b.setAttribute('aria-label',dateText(day)+' 已学 '+n+' 词');
@@ -670,6 +751,7 @@
     }
     const d=data().days[selected]||F.emptyDay(), done=F.total(d);
     const detail=note(dateText(selected)+' · '+(done?'新词 '+d.fresh+'，复习 '+(done-d.fresh)+'，首次认识 '+Math.round(d.know*100/done)+'%':'暂无正式学习记录'));
+    detail.setAttribute('role','status');
     const graph=el('div','forecast');
     const days=forecast(),max=Math.max(1,...days);
     days.forEach((n,i)=>{
@@ -678,10 +760,11 @@
       const at=F.dateOf(F.day()+i+1);
       bar.append(String(n),shape,el('small','',i===0?'明日':(at.getUTCMonth()+1)+'/'+at.getUTCDate()));graph.append(bar);
     });
-    modal('学习日历',head,grid,detail,el('h3','','未来七天待复习'),graph,
+    fillPage(head,grid,detail,el('h3','','未来七天待复习'),graph,
       note('日历只统计正式学习的首轮。柱图显示已排期词数，不含新词与逾期词。旧版没有逐日记录。'));
+    (focus==='day' ? grid.querySelector('[aria-pressed=true]') : head.children[{prev:0,reset:1,next:2}[focus]])?.focus({preventScroll:true});
   }
-  actions.calendar=()=>calendar();
+  renderFeature.calendar=()=>calendar();
   function hasProgress() {
     return db.invalid || !!F.count(data()) || !!data().skipped.length;
   }
@@ -700,31 +783,32 @@
       confirm.disabled=true;
       try {
         await db.replace(dbNext,rev);
-        warning('');close();renderHome();toast('已'+verb+'，可在备份中查看历史记录');
+        warning('');close();renderHome();if (route==='backup' && !session) renderFeature.backup();
+        toast('已'+verb+'，可在备份中查看历史记录');
       } finally { confirm.disabled=false; }
     },'outline danger');
     modal(verb+'进度',note('本机已学 '+F.count(data())+' 词 · '+(reset?'将清空学习记录、熟词和计划':'将恢复 '+F.count(dbNext)+' 词，已跳过 '+dbNext.skipped.length+' 词')),
       note('此操作会替换本机进度。保留一份操作前快照，下次替换时可能更新。建议先导出。'),
-      hasProgress() && button('先导出本机进度',download),row(button('取消',actions.backup),confirm));
+      hasProgress() && button('先导出本机进度',download),row(button('取消',close),confirm));
   }
   function prepareImport(raw,rev) {
     const parsed=F.parse(raw,cat);
     preview(parsed,'恢复',rev);
   }
-  let importRev;
+  let importRev, importRoute;
   $('file').addEventListener('change',safe(async e=>{
     const f=e.target.files[0];e.target.value='';
     if(!f)return;
     if(f.size>5*1024*1024)return toast('文件超过 5 MB，请检查是否为进度文件');
     const text=await f.text();
-    if (panel.open) prepareImport(text,importRev);
+    if (route==='backup' && importRoute===routeVersion && !session) prepareImport(text,importRev);
   }));
-  actions.backup=()=>{
-    const home=$('home').hidden===false;
+  renderFeature.backup=()=>{
+    const home=!session;
     const items=[note('进度保存在当前浏览器。换设备时，请先导出 JSON 文件，再在新设备导入。'),
       hasProgress() ? button(db.invalid?'导出原始记录':'导出进度',download,'primary') : note('暂无学习进度可导出')];
     if (home && !db.temporary) {
-      items.push(button('导入进度',()=>{ importRev=data().revision;$('file').click(); }));
+      items.push(button('导入进度',()=>{ importRev=data().revision;importRoute=routeVersion;$('file').click(); }));
       const backups=[];
       for(const [key,name] of [[F.DAILY,'上个学习日'],[F.SAFETY,'上次替换前'],[F.LEGACY,'旧版原始进度']]) {
         try {
@@ -742,8 +826,9 @@
         hasProgress() && button('清空当前进度',()=>preview(F.blank(),'清空',data().revision),'link'));
     }
     if (!home)items.push(note('如需恢复进度，请先返回词库。'));
-    modal('备份与恢复',...items);
+    if(home)fillPage(...items);else modal('备份与恢复',...items);
   };
+  actions.backup=()=>session ? renderFeature.backup() : navigate('backup');
   document.addEventListener('click',safe(async e=>{
     const b=e.target.closest('button');
     if (!b || b.disabled) return;
@@ -796,7 +881,10 @@
     const changed=refresh(), today=F.day();
     if (session && !session.practice && !busy && current() && (session.day!==today || session.epoch!==data().epoch)) {
       leave();toast('日期或存档已更新，请继续学习');
-    } else if (!session && (changed || renderedDay!==today)) renderHome();
+    } else if (!session && (changed || renderedDay!==today)) {
+      renderHome();
+      if (route==='library') books();
+    }
   }
   window.addEventListener('storage',e=>{ if(e.key===F.KEY || e.key===null)sync(); });
   window.addEventListener('pageshow',sync);
@@ -806,7 +894,8 @@
   window.addEventListener('beforeunload',e=>{
     if (db.temporary && data().revision) {e.preventDefault();e.returnValue='';}
   });
-  renderHome();
+  if (route !== 'home' && route !== 'library') renderHome();
+  showRoute();
   // Pin v1 remaining days on first use, even if this visit ends before grading.
   if (db.needsMigration) db.update(()=>{}).catch(err=>warning(err.message));
   if ('serviceWorker' in navigator && location.protocol!=='file:') {
