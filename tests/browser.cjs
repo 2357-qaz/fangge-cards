@@ -1,0 +1,159 @@
+// Run from the repository root. Each scenario gets a fresh, non-persistent
+// browser context. All sample progress is created by operating the UI.
+const assert = require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const http=require('node:http');
+const {chromium,webkit}=require('playwright');
+const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webmanifest':'application/manifest+json'};
+let unavailable = false;
+const server=http.createServer((req,res)=>{
+  if (unavailable) { res.writeHead(503); return res.end(); }
+  const file=new URL(req.url,'http://localhost').pathname.match(/^\/fangge-cards\/([\w.-]*)$/)?.[1] ?? 'invalid';
+  const name=file||'index.html', mime=types[path.extname(name)];
+  if(!mime || !fs.existsSync(name)){res.writeHead(404);return res.end()}
+  res.writeHead(200,{'Content-Type':mime+';charset=utf-8','Cache-Control':'no-cache'});
+  res.end(fs.readFileSync(name));
+});
+
+async function exercise(browser, url, width, height, colorScheme, variant) {
+  const mobile = width < 600;
+  const glass = variant === 'glass';
+  const context = await browser.newContext({
+    viewport:{width,height}, isMobile:mobile, hasTouch:mobile, colorScheme,
+    reducedMotion:variant==='reduce'?'reduce':'no-preference', locale:'zh-CN'
+  });
+  const errors = [];
+  try {
+    if (variant === 'no-webgl') await context.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function(type, ...args) {
+        return type === 'webgl2' ? null : original.call(this, type, ...args);
+      };
+    });
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => {
+      if (/^https?:/.test(request.url()) && !request.url().startsWith(url)) errors.push(request.url());
+    });
+    const el = selector => page.locator(selector);
+    const press = selector => mobile ? el(selector).tap() : el(selector).click();
+    const noOverflow = async () => {
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
+        [...document.querySelectorAll('button, input, select')].every(b => {
+          const r = b.getBoundingClientRect();
+          return !r.width || (r.left >= -1 && r.right <= innerWidth + 1);
+        })), 'controls stay within the viewport');
+    };
+    const unrevealed = async () => {
+      assert.equal(await el('#answer').textContent(), '');
+      assert.equal(await el('#answer').getAttribute('aria-hidden'), 'true');
+      assert.equal(await el('#ratings :disabled').count(), 3);
+      assert.equal(await el('#holder canvas').count(), 0);
+    };
+    assert.ok((await page.goto(url)).ok());
+    await el('#modes [role=radio]').first().waitFor();
+    if (glass) {
+      await el('#start[data-glass-ready]').waitFor();
+      await el('.tools [data-glass-ready]').first().waitFor();
+      assert.equal(await el('#backupBtn').getAttribute('data-glass-tone'), colorScheme);
+      assert.equal(await el('#modes > canvas[aria-hidden=true]').count(), 1);
+      await page.evaluate(() => {
+        const group = document.querySelector('#modes');
+        new MutationObserver(() => { window.lensMoved = true; })
+          .observe(group,{attributeFilter:['data-glass-moving']});
+      });
+    } else {
+      assert.equal(await el('canvas').count(), 0);
+    }
+    await noOverflow();
+    await press('#modes button:nth-of-type(2)');
+    await el('#modes[data-selection=reverse]').waitFor();
+    if (glass) await page.waitForFunction(() => window.lensMoved);
+    await el('#modes [aria-checked=true]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await el('#modes[data-selection=read]').waitFor();
+    assert.ok(await el('#modes button[aria-checked=true]').evaluate(b => b.matches(':focus-visible') &&
+      getComputedStyle(b).outlineStyle !== 'none'));
+    await press('#start');
+    await el('#front .word').waitFor();
+    assert.equal(await el('#front .word').innerText(),'intervention');
+    await unrevealed();
+    await noOverflow();
+    if (mobile) await press('#card');
+    else await page.keyboard.press('Space');
+    await el('#card.flipped').waitFor();
+    assert.match(await el('#answer').innerText(), /干预/);
+    if (glass) await el('[data-rate=wrong][data-glass-ready]').waitFor();
+    await press('[data-rate=wrong]');
+    await el('#squares .wrong').waitFor();
+    assert.equal(await el('#front .word').innerText(),'irrational');
+    await unrevealed();
+    if (mobile) await press('#undo');
+    else await page.keyboard.press('z');
+    await el('#undo:disabled').waitFor();
+    assert.equal(await el('#front .word').innerText(),'intervention');
+    await unrevealed();
+    await press('#card');
+    if (mobile) await press('[data-rate=wrong]');
+    else await page.keyboard.press('1');
+    await el('#squares .wrong').waitFor();
+    await press('#study .back');
+    await el('#home').waitFor();
+    assert.equal(await el('#missCount').innerText(),'1');
+
+    await page.waitForFunction(() => !!navigator.serviceWorker?.controller);
+    assert.ok(await page.evaluate(async () => !!(await caches.match(new URL('glass.js',location.href)))));
+    // Playwright WebKit's offline switch rejects navigation before the worker
+    // sees it. Return 503 for every local request instead.
+    if (browser.browserType() === chromium) await context.setOffline(true);
+    else if (server.listening) unavailable = true;
+    const response = await page.reload();
+    assert.ok(response.fromServiceWorker(), 'navigation uses the installed app shell');
+    if (glass) await el('#start[data-glass-ready]').waitFor();
+    assert.equal(await el('#missCount').innerText(),'1');
+    assert.match(await el('#subtitle').innerText(), /已学 1 \/ 2889/);
+    await press('[data-action=errors]');
+    await el('#panel[open] .wordline').waitFor();
+    assert.match(await el('#panel .wordline').first().innerText(), /intervention/);
+    await noOverflow();
+    if (glass) await el('#panel .choices > canvas').waitFor({state:'attached'});
+    await press('#panel .choices button:last-of-type');
+    await el('#panel [data-selection=all]').waitFor();
+    await press('#panel .primary');
+    await el('#study').waitFor();
+    assert.match(await el('#round').innerText(), /自由练习/);
+    await unrevealed();
+    await press('#modeBtn');
+    await press('#panel .choices button:last-of-type');
+    await el('#spellingInput').fill('Intervention');
+    await unrevealed();
+    await press('#spelling button');
+    await el('#answer .good').waitFor();
+    await page.keyboard.press('Escape');
+    await el('#home').waitFor();
+    if (!glass) assert.equal(await el('canvas').count(),0);
+    assert.deepEqual(errors, []);
+    console.log('PASS', browser.browserType().name(), width, height, colorScheme, variant);
+  } finally { unavailable = false; await context.close(); }
+}
+
+(async () => {
+  const engine = process.env.BROWSER==='webkit' ? webkit : chromium;
+  const browser = await engine.launch({executablePath:process.env.BROWSER_PATH || undefined});
+  try {
+    let url = process.argv[2];
+    if (!url) {
+      await new Promise(done => server.listen(0, '127.0.0.1', done));
+      url = 'http://127.0.0.1:' + server.address().port + '/fangge-cards/';
+    }
+    for (const options of [[390,844,'light','glass'], [1280,900,'dark','glass'],
+                            [320,568,'dark','no-webgl'], [375,667,'light','reduce']]) {
+      await exercise(browser, url, ...options);
+    }
+  } finally {
+    server.close();
+    await browser.close();
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });

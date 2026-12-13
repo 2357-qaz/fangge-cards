@@ -9,7 +9,7 @@
 - 「计划」默认每天 20 个新词，可设为 0–100。设为 0 时只安排复习。可选全部词库、进阶、真题核心或原六级词库。范围只限制新词，其他组的到期复习仍会出现。
 - 「今日任务」会接着上次的进度。先补未完成的二刷，再按到期先后取最多 10 个错词、其他到期词和剩余新词。错词超过 10 个时可继续下一批。当日任务完成后可主动追加新词。
 - 「我的词库」允许按组学习，不受当天上限限制。按组学的新词也计入当天任务。跳过熟词后，可在「已跳过」或搜索结果中恢复。
-- 英译中、中译英、听音、拼写可中途切换。拼写忽略首尾空白和大小写，核对后由自己评分。听音使用设备的语音合成，英文语音和离线朗读能力取决于浏览器及系统。
+- 英译中、中译英、听音、拼写可中途切换。在学习方式和错词筛选上，可用方向键、Home 和 End 选择。拼写忽略首尾空白和大小写，核对后由自己评分。听音使用设备的语音合成，英文语音和离线朗读能力取决于浏览器及系统。
 - 轻点翻面。左滑不认识，下滑眼熟，右滑认识。左屏缘右滑返回词库，系统返回手势可能优先。键盘可用空格翻面、1 / 2 / 3 评分、Z 撤销、Esc 返回。
 - 点已评方格可回看单词。学习中和结算时可撤销最近一次操作，连同当日统计、复习日期和二刷队列一起恢复。退出本轮后不再保留撤销操作。
 - 「再练本轮」「只练红灰格」、错词加练、单词加练和 16 组易混词填空均为自由练习，不调整复习日期。填空每组随机出一道题，可重练答错的题。
@@ -39,12 +39,28 @@
 
 ## 维护
 
-原生 HTML、CSS 和 JavaScript，无运行时依赖或构建步骤。`core.js` 管理复习、日程与存储，`bank.js` 保存词库，`app.js` 负责交互。修改离线资源后需更新 `sw.js` 的缓存版本。主分支经 GitHub Pages 部署。
+主分支仍由 GitHub Pages 直接发布。词库、复习和存储在 `bank.js` 和 `core.js`，原生交互在 `app.js`。更新离线资源时同步更新 `sw.js` 缓存版本。
 
-核心测试用 Node.js 运行。界面测试额外使用 jsdom 26.1.0 模拟浏览器与触摸事件。
+学习方式和错词筛选使用 [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) 的 GlassLens。导航、评分、学习工具栏和主要按钮由 GlassLayer 绘制。翻卡区域不参与玻璃取样。无 WebGL2、开启减少动态效果或强制颜色时保留原生控件。脚本和词库由本站提供，离线缓存包含 `glass.js`。
+
+### 更新玻璃组件
+
+页面直接加载已提交的 `glass.js`。只有修改玻璃集成或升级版本时才需重新打包。使用 Node.js 22 或更高版本，在本仓库根目录运行以下命令。
 
 ```sh
-node --test tests/core.test.cjs
-npm install --no-save --no-package-lock jsdom@26.1.0
-node --test tests/*.test.cjs
+npm ci
+git clone --no-checkout https://github.com/bilalgursen/liquid-glass.git ../liquid-glass
+npm run build
+```
+
+已有上游仓库时可直接运行 `npm run build -- /path/to/liquid-glass`。`_glass/build.mjs` 从 [固定提交 ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774) 直接取出四份原始源码，和 `_glass/controls.jsx` 及锁定的 React 依赖一起打包。升级时同步检查 [许可说明](NOTICES.txt) 并提交产物。
+
+### 验证
+
+安装依赖后运行 `npm test`。浏览器测试使用全新的临时会话和本地服务器，按实际操作创建示例进度。完整效果测试需要浏览器能创建 WebGL2 上下文。Chromium 测试会模拟断网，WebKit 测试让本地服务器返回 503，两者均检查刷新请求由 Service Worker 响应。
+
+```sh
+npx playwright install chromium webkit
+npm run test:browser
+BROWSER=webkit npm run test:browser
 ```
