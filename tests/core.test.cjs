@@ -166,14 +166,14 @@ test('malformed local progress protected until a confirmed recovery',async()=>{
 test('offline installer includes every asset and excludes unrelated caches',async()=>{
   const handlers={},removed=[],assets=[];
   const self={registration:{scope:'https://demo.test/fangge-cards/'},clients:{claim(){}},addEventListener:(k,v)=>handlers[k]=v,skipWaiting(){}};
-  const caches={keys:async()=>['fangge-cards-v5','fangge-cards-v6','fangge-cards-v7','other-v4'],delete:async k=>removed.push(k),
+  const caches={keys:async()=>['fangge-cards-v5','fangge-cards-v6','fangge-cards-v7','fangge-cards-v8','other-v4'],delete:async k=>removed.push(k),
     open:async()=>({addAll:items=>assets.push(...items.map(i=>i.url))})};
   const fs=require('node:fs'),path=require('node:path');
   require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),{caches,self,Request,URL});
   for(const k of ['install','activate']){let work;handlers[k]({waitUntil:p=>work=p});await work;}
   for(const url of assets)assert.ok(fs.existsSync(path.join(__dirname,'..',url.split('/').pop()||'index.html')));
-  for(const file of ['bank.js','app.js','core.js','style.css'])assert.ok(assets.includes(self.registration.scope+file));
-  assert.deepEqual(removed,['fangge-cards-v5','fangge-cards-v6']);
+  for(const file of ['bank.js','app.js','core.js','style.css','glass.js'])assert.ok(assets.includes(self.registration.scope+file));
+  assert.deepEqual(removed,['fangge-cards-v5','fangge-cards-v6','fangge-cards-v7']);
 });
 test('offline navigation and dependencies resolve from the app cache alone',async()=>{
   const events={},base='https://example.test/fangge-cards/';
@@ -183,7 +183,7 @@ test('offline navigation and dependencies resolve from the app cache alone',asyn
   const caches={open:async()=>({match:async url=>map.get(url)})};
   require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8'),
     {caches,self,URL,Request,Response,fetch:async()=>{throw Error('offline');}});
-  for (const file of ['', 'index.html','core.js','bank.js','app.js','style.css']) {
+  for (const file of ['', 'index.html','core.js','bank.js','app.js','style.css','glass.js']) {
     const url=base+file;
     map.set(url,fs.readFileSync(path.join(__dirname,'..',file||'index.html'),'utf8'));
     let handled;

@@ -39,6 +39,10 @@
   const button = (text, fn, cls = 'outline') => {
     const b = el('button', cls, text);
     b.type = 'button';
+    if (cls === 'primary') {
+      b.dataset.glassHost = '';
+      b.replaceChildren(el('span','',text));
+    }
     b.addEventListener('click',safe(fn));
     return b;
   };
@@ -65,12 +69,46 @@
     const r = panel.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
   });
-  function choices(options, current, fn, box = el('div','choices')) {
-    box.replaceChildren(...options.map(([k,t]) => {
-      const b = button(t, () => fn(k), '');
-      b.setAttribute('aria-pressed', String(current === k));
-      return b;
-    }));
+  // Keep the same radio group while the selection moves. GlassLens reads
+  // the selected highlight, and the native controls work without the bundle.
+  function choices(options, current, fn, box = el('div','choices'), label = '学习方式') {
+    box.setAttribute('role','radiogroup');
+    box.setAttribute('aria-label',label);
+    box.dataset.glassHost = '';
+    const buttons = Array.from(box.querySelectorAll('button'));
+    options.forEach(([key,title],i) => {
+      if (!buttons[i]) {
+        const b = el('button');
+        b.type = 'button';
+        b.setAttribute('role','radio');
+        b.append(el('span','choice-label',title));
+        box.append(b);
+        buttons.push(b);
+      }
+      const b = buttons[i], selected = key === current;
+      b.onclick = safe(() => fn(key));
+      b.tabIndex = selected ? 0 : -1;
+      b.setAttribute('aria-checked',String(selected));
+      const highlight = b.querySelector('[data-glass-highlight]');
+      if (!selected) highlight?.remove();
+      else if (!highlight) {
+        const mark = el('span');
+        mark.dataset.glassHighlight = '';
+        mark.setAttribute('aria-hidden','true');
+        b.prepend(mark);
+      }
+    });
+    box.onkeydown = e => {
+      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
+      const i = buttons.indexOf(e.target), n = buttons.length;
+      const next = {ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1,Home:0,End:n-1}[e.key];
+      if (i < 0 || next === undefined) return;
+      e.preventDefault();
+      const b = buttons[(next+n)%n];
+      b.focus({preventScroll:true});
+      b.click();
+    };
+    box.dataset.selection = current;
     return box;
   }
   const formLabel = (title, field) => {
@@ -161,7 +199,7 @@
     const {fresh,stats,target} = p;
     const done = F.total(stats);
     $('subtitle').textContent = '六级词汇 · 已学 '+F.count(s)+' / '+cat.all.length;
-    $('skippedBtn').textContent = '已跳过 '+s.skipped.length;
+    $('skippedBtnLabel').textContent = '已跳过 '+s.skipped.length;
     $('missCount').textContent = cat.all.filter(c=>state(c)?.misses && !s.skipped.includes(c.w)).length;
     const meta = (label,a,b) => {
       const span = el('span','',label+' ');
@@ -179,10 +217,10 @@
     else if (done) detail.push('今日已学 '+done);
     $('detail').textContent = detail.join(' · ');
     choices(modes,s.settings.mode,changeMode,$('modes'));
-    $('start').textContent = p.queue.length ? (done?'继续学习':'开始学习') : done ? '今日已完成' : '暂无任务';
+    $('startLabel').textContent = p.queue.length ? (done?'继续学习':'开始学习') : done ? '今日已完成' : '暂无任务';
     $('start').disabled = !p.queue.length;
     $('extra').hidden = p.queue.length>0 || !p.left;
-    if (!$('extra').hidden) $('extra').textContent = '追加 '+Math.min(10,p.left)+' 词';
+    if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+' 词';
     if (!p.queue.length && !p.left && stats.fresh < target) $('detail').textContent = '当前范围没有新词，可在计划中调整';
     books();
   }
@@ -339,7 +377,7 @@
     $('round').textContent=(s.practice?'自由练习 · 不改进度':'正式学习')+' · '+(s.round===2 || pending?'错词二刷':'第 1 遍');
     $('remaining').textContent='剩余 '+(s.queue.length-s.pos)+' / '+s.queue.length;
     $('undo').disabled=!lastAction;
-    $('modeBtn').textContent=names[s.mode]+' · 切换';
+    $('modeBtnLabel').textContent=names[s.mode]+' · 切换';
     $('skipBtn').hidden=s.practice;
     $('spellingInput').value='';
     $('spelling').hidden=s.mode!=='spell';
@@ -489,7 +527,7 @@
     const next=forecast()[0];
     $('dueLine').textContent=n ? (s.practice?'点方格回看释义':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+' 词':'今日计划已完成')+' · 明日待复习 '+next+' 词') : '可在词库的「已跳过」中恢复';
     $('retry').hidden=!weak.length;
-    $('retry').textContent='只练红灰格 · '+weak.length+' 词';
+    $('retryLabel').textContent='只练红灰格 · '+weak.length+' 词';
     document.querySelector('[data-action="again"]').hidden=!n;
     $('endUndo').hidden=!lastAction;
     $('return').focus({preventScroll:true});
@@ -523,7 +561,7 @@
       !reviewOnly && !skipped && button('单词加练',()=>begin([c],'单词加练',true),'primary'),
       back && button('返回列表',back,'link'));
   }
-  function notebook(type='active',query='') {
+  function notebook(type='active',query='',tabs=el('div','choices')) {
     const skip=new Set(data().skipped);
     const errors=cat.all.filter(c=>state(c)?.misses && !skip.has(c.w)).sort((a,b)=>state(b).lastMiss-state(a).lastMiss || state(b).misses-state(a).misses);
     const active=errors.filter(c=>state(c).lapse);
@@ -535,14 +573,16 @@
       matches=filtered(words,search.value);
       wordList(list,matches,c=>entry(c,()=>notebook(type,search.value)),search.value?'没有匹配的词':type==='skip'?'还没有跳过的熟词':type==='active'?'当前没有未掌握的错词':'暂时没有错词记录');
       go.hidden=!matches.length;
-      go.textContent='加练这 '+matches.length+' 词';
+      go.querySelector('span').textContent='加练这 '+matches.length+' 词';
     };
     search.addEventListener('input',drawList);
     drawList();
+    const keepFocus = tabs.contains(document.activeElement);
     modal(type==='skip'?'已跳过的熟词':'错词本',
-      type!=='skip' && choices([['active','待巩固 '+active.length],['all','全部错词 '+errors.length]],type,k=>notebook(k,search.value)),
+      type!=='skip' && choices([['active','待巩固 '+active.length],['all','全部错词 '+errors.length]],type,k=>notebook(k,search.value,tabs),tabs,'错词筛选'),
       note(type==='skip'?'点击词条恢复。跳过期间不安排新词或复习。':'自由加练不改变复习安排。历史记录包含已在二刷答对的词。'),
       (words.length || query) && search,type!=='skip' && go,list);
+    if (keepFocus) tabs.querySelector('[aria-checked=true]').focus({preventScroll:true});
   }
   actions.errors=()=>{
     const active=cat.all.some(c=>state(c)?.lapse && !data().skipped.includes(c.w));

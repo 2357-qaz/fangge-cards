@@ -166,3 +166,28 @@ test('legacy pinned before first answer, preview backup, cancel and restore',asy
   await click('#backupBtn');assert.match($('#panelBody').textContent,/暂无学习进度可导出/);
   await click('#panelBody .backup');await click(button('确认恢复'));assert.equal(F.count(state()),1);
 });
+test('mode and notebook radios keep one tab stop, selection and focus without glass',async t=>{
+  const {w,$,click,rate,state}=page(t);
+  const choose=async (root,key,name)=>{
+    const old=$(root+' [aria-checked=true]');
+    old.focus();
+    old.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    await flush();
+    const selected=$(root+' [aria-checked=true]');
+    assert.equal(selected.textContent,name);
+    assert.equal(w.document.activeElement,selected);
+    assert.equal($(root).querySelectorAll('[tabindex="0"]').length,1);
+    assert.equal($(root).querySelectorAll('[data-glass-highlight]').length,1);
+    assert.ok(selected.querySelector('[data-glass-highlight]'));
+  };
+  await choose('#modes','ArrowLeft','拼写');
+  assert.equal(state().settings.mode,'spell');
+  await choose('#modes','Home','英译中');
+  await click('#start');await rate('wrong');await click('#study .back');
+  await click('[data-action=errors]');
+  const search=$('#panel input');
+  search.value='inter';search.dispatchEvent(new w.Event('input'));
+  await choose('#panel .choices','End','全部错词 1');
+  assert.equal($('#panel input').value,'inter');
+  assert.match($('#panel .wordline').textContent,/intervention/);
+});
