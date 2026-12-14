@@ -154,15 +154,17 @@
     const {transform,opacity}=getComputedStyle(panel);
     const exit=panel.animate([{transform,opacity},{transform:'scale(.97)',opacity:0}],
       {duration:slideMs(150),easing:'cubic-bezier(.23,1,.32,1)',fill:'forwards'});
-    const finish=()=>{
-      exit.oncancel=exit.onfinish=null;
-      exit.cancel();
-      stopResize();
-      panel.inert=false;
-      delete panel.dataset.closing;
-      panel.close();
-    };
-    exit.oncancel=exit.onfinish=finish;
+    return new Promise(resolve=>{
+      exit.oncancel=exit.onfinish=()=>{
+        exit.oncancel=exit.onfinish=null;
+        exit.cancel();
+        stopResize();
+        panel.inert=false;
+        delete panel.dataset.closing;
+        panel.close();
+        resolve();
+      };
+    });
   }
   actions.close = close;
   panel.addEventListener('cancel',e=>{e.preventDefault();close();});
@@ -903,7 +905,8 @@
     if (k===data().settings.mode && (!session || k===session.mode)) return close();
     if (k==='listen' && !canSpeak()) { toast('此浏览器不支持朗读，请选择其他模式');return; }
     await updateActive(d=>{d.settings.mode=k;});
-    close();
+    // Expose the spelling field only after native modal focus is released.
+    await close();
     if (session && !$('study').hidden) {
       session.mode = k;
       draw();

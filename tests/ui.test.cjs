@@ -755,3 +755,19 @@ test('the dialog blocks repeated dismissal, aborts work on exit and cleans up if
   await click('#newDeck');await click('#panel .close');
   assert.equal(pane.open,false);assert.equal(exits.length,2);
 });
+
+test('switching study mode waits for the modal to release focus before showing the spelling field',async t=>{
+  const {$,click,button}=page(t);
+  await click('#start');await click('#modeBtn');
+  let exit;
+  $('#panel').animate=()=>exit={cancel(){}};
+  await click(button('拼写'));
+  assert.ok($('#panel').inert);
+  assert.ok($('#spelling').hidden);
+  exit.onfinish();await flush();
+  assert.equal($('#panel').open,false);
+  assert.equal($('#spelling').hidden,false);
+  $('#spellingInput').value='intervention';
+  await click('#spelling button');
+  assert.equal($('#answer .good').textContent,'拼写正确');
+});
