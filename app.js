@@ -8,6 +8,9 @@
   const labels = {skipped:'已跳过', wrong:'不认识', fuzzy:'眼熟', know:'认识'};
   const modes = Object.entries(names);
   const reduce = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // A rate of .8 takes 1.25 times as long. Share it with the lens spring.
+  const slideSpeed = Number(document.body.dataset.slideSpeed) || 1;
+  const slideMs = ms => ms / slideSpeed;
   const dateText = day => {
     const d = F.dateOf(day);
     return (d.getUTCMonth()+1)+' 月 '+d.getUTCDate()+' 日';
@@ -88,7 +91,7 @@
     if (!mark?.animate || previous===mark.parentElement) return;
     const x=previous.offsetLeft-mark.parentElement.offsetLeft;
     if (x) mark.animate([{transform:'translateX('+x+'px)'},{transform:'none'}],
-      {duration:240,easing:'cubic-bezier(.23,1,.32,1)'});
+      {duration:slideMs(240),easing:'cubic-bezier(.23,1,.32,1)'});
   }
   function keySelect(event, items) {
     if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
@@ -233,12 +236,12 @@
       }
       return [{opacity:incoming?0:1,transform:start},{opacity:incoming?1:0,transform:end}];
     }
-    const shared=radial ? {duration:back?285:350,easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
-      wipe ? {duration:300,easing:'cubic-bezier(.32,.12,.23,1)'} : null;
+    const shared=radial ? {duration:slideMs(back?285:350),easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
+      wipe ? {duration:slideMs(300),easing:'cubic-bezier(.32,.12,.23,1)'} : null;
     const out=old.animate(frames(false,'none',exit),{
-      ...(shared || {duration:135,easing:'cubic-bezier(.28,.1,.48,1)'}),fill:'forwards'});
+      ...(shared || {duration:slideMs(135),easing:'cubic-bezier(.28,.1,.48,1)'}),fill:'forwards'});
     const incoming=to.node.animate(frames(true,enter,'none'),
-      shared || {duration:270,delay:64,easing:'cubic-bezier(.22,.8,.24,1)',fill:'backwards'});
+      shared || {duration:slideMs(270),delay:slideMs(64),easing:'cubic-bezier(.22,.8,.24,1)',fill:'backwards'});
     let wave;
     if (radial && !back) {
       wave=el('div','tap-wave');
@@ -248,7 +251,7 @@
       wave.style.top=origin.y+'px';
       document.body.append(wave);
       wave.animate([{transform:'scale(.08)',opacity:.9},{transform:'scale(.56)',opacity:.68,offset:.55},{transform:'scale(1)',opacity:0}],
-        {duration:330,easing:'cubic-bezier(.2,.55,.33,1)',fill:'forwards'});
+        {duration:slideMs(330),easing:'cubic-bezier(.2,.55,.33,1)',fill:'forwards'});
     }
     function retire() {
       out.onfinish=null;

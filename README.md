@@ -45,6 +45,8 @@
 
 主导航、学习方式和错词筛选使用 [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) 的 GlassLens。GlassLayer 负责快捷入口、表单外层、主要按钮、评分、学习工具栏与弹窗按钮。按钮响应悬停与按压，输入框保持静止。密集的词条、日期和进度格使用原生交互，避免每一格都运行一层画布。翻卡区域不参与玻璃取样。
 
+页面切换与镜片自动滑动共用 `data-slide-speed`，当前为 0.8 倍速。拖动、按压和翻卡维持原速度。镜片内缘的彩光随移动和回弹淡出，静止后停止绘制。
+
 无 WebGL2 时使用原生控件和轻量滑动效果。开启减少动态效果时禁用镜片、位移与弹性反馈。脚本和词库由本站提供，离线缓存包含 `glass.js`。
 
 ### 更新玻璃组件
@@ -57,7 +59,7 @@ git clone --no-checkout https://github.com/bilalgursen/liquid-glass.git ../liqui
 npm run build
 ```
 
-已有上游仓库时可直接运行 `npm run build -- /path/to/liquid-glass`。`_glass/build.mjs` 从 [固定提交 ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774) 直接取出四份原始源码，和 `_glass/controls.jsx` 及锁定的 React 依赖一起打包。升级时同步检查 [许可说明](NOTICES.txt) 并提交产物。
+已有上游仓库时可直接运行 `npm run build -- /path/to/liquid-glass`。`_glass/build.mjs` 从 [固定提交 ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774) 直接取出四份原始源码，和 `_glass/controls.jsx`、`_glass/lens-engine.js` 及锁定的 React 依赖一起打包。只有 GlassLens 使用镜片适配器，其他控件仍直接使用上游引擎。升级时同步检查 [许可说明](NOTICES.txt) 并提交产物。
 
 ### 验证
 

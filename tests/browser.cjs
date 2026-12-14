@@ -61,6 +61,15 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       assert.equal(await el('#tabs > canvas[aria-hidden=true]').count(), 1);
       assert.equal(await el('#modes > canvas[aria-hidden=true]').count(), 1);
       await page.evaluate(() => {
+        // Mode canvases are re-mounted when returning to the home screen.
+        const context=CanvasRenderingContext2D.prototype;
+        const gradient=context.createConicGradient;
+        window.rimFrames=gradient ? {modes:0,tabs:0} : {};
+        if (gradient) context.createConicGradient=function(...args) {
+          const id=this.canvas.parentElement?.id;
+          if (Object.hasOwn(window.rimFrames,id)) window.rimFrames[id]++;
+          return gradient.apply(this,args);
+        };
         for (const name of ['modes','tabs']) {
           new MutationObserver(() => { window[name+'Moved'] = true; })
             .observe(document.getElementById(name),{attributeFilter:['data-glass-moving']});
@@ -92,7 +101,9 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
           live:live.id, old:old?.id, inert:old?.inert, wave:!!document.querySelector('.tap-wave'),
           active:document.querySelectorAll('#app > section:not([hidden])').length,
           off:document.querySelectorAll('[data-leaving]').length,
-          animated:live.getAnimations().length>0
+          animated:live.getAnimations().length>0,
+          duration:live.getAnimations().at(-1)?.effect.getTiming().duration,
+          waveDuration:document.querySelector('.tap-wave')?.getAnimations()[0]?.effect.getTiming().duration
         };
       };
       const supportsWave=CSS.supports('mask-clip','no-clip') && CSS.supports('mask-composite','exclude');
@@ -110,7 +121,11 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     } else {
       assert.ok(sample.samples.every(s=>s.off===1 && s.inert && s.animated));
       assert.equal(sample.samples[2].old,'outgoing');
-      if(sample.supportsWave) assert.deepEqual(sample.samples.map(s=>s.wave),[false,false,false,true,false,false]);
+      if (sample.supportsWave) {
+        assert.deepEqual(sample.samples.map(s=>s.wave),[false,false,false,true,false,false]);
+        assert.deepEqual(sample.samples.map(s=>s.duration),[375,375,375,437.5,356.25,375]);
+        assert.equal(sample.samples[3].waveDuration,412.5);
+      }
     }
     await page.waitForFunction(()=>!document.querySelector('[data-leaving],.tap-wave,#outgoing .page-body > *,#app > section[inert]'));
     if (glass) await el('#start[data-glass-ready]').waitFor();
@@ -143,7 +158,10 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
     await el('#modes[data-selection=reverse]').waitFor();
-    if (glass) await page.waitForFunction(() => window.modesMoved);
+    if (glass) {
+      await page.waitForFunction(() => window.modesMoved);
+      await page.waitForFunction(() => Object.values(window.rimFrames).every(n=>n>0));
+    }
     await el('#modes [aria-checked=true]').focus();
     await page.keyboard.press('ArrowLeft');
     await el('#modes[data-selection=read]').waitFor();
