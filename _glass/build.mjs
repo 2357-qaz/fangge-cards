@@ -23,6 +23,16 @@ const licenses = [
 await build({
   entryPoints: ['_glass/controls.jsx'],
   alias: {'liquid-glass': cache},
+  // Only the segmented lens imports this adapter. Keep all four pinned
+  // sources intact, including the shader and the shared WebGL engine.
+  plugins:[{
+    name:'fangge-lens',
+    setup(api) {
+      api.onResolve({filter:/^\.\/engine$/}, ({importer}) => {
+        if (importer === join(cache,'glass-lens.tsx')) return {path:resolve('_glass/lens-engine.js')};
+      });
+    }
+  }],
   bundle: true, minify: true, jsx: 'automatic', format: 'iife', target: 'es2020',
   define: {'process.env.NODE_ENV': '"production"'},
   banner: {js: '/*!\n' + licenses.join('\n\n') + '\n*/'},
