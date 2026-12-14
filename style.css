@@ -538,5 +538,6 @@ dialog[open]::backdrop{animation:fade var(--motion)}
 @media(prefers-reduced-motion:reduce){
   :is(button,a,summary):active{scale:none!important}
   .series summary::after,.field:has(select)::after{transition:none}
+  #deckBar,#deckBar *{transition:none!important;animation:none!important}
   *,*::backdrop{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-delay:0s!important}
 }
