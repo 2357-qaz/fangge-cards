@@ -559,12 +559,17 @@ textarea::placeholder{color:var(--soft)}
 .ai-route a::after{content:"↗"}
 @media(max-width:360px){.ai-route a::after{content:none}}
 .ai-route p{font-size:.87rem}
-.photo-row{justify-content:flex-start}
-#panelBody .photo-row button[data-glass-host]{flex:none;width:auto;min-height:var(--touch);font-size:.94rem}
-.ai-count{font-size:.85rem;color:var(--soft)}
+#panelBody .photo-row button[data-glass-host]{padding-inline:5px;font-size:.94rem}
+.file-title,.material-status,.service-status small{overflow-wrap:anywhere}
+.file-title{display:block}
+.service-status{min-height:var(--touch)}
+.service-status small{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+#panelBody .service-status button{flex:none}
 .photo-strip{display:flex;gap:8px}
 .photo-strip>div{position:relative;min-width:0;width:22%;max-width:88px}
-.photo-strip img{display:block;object-fit:cover;aspect-ratio:1;width:100%;border-radius:12px}
+.view-photo{display:block;padding:0;width:100%;border-radius:12px;overflow:hidden}
+.material-image{display:block;width:100%;max-height:56dvh;object-fit:contain;border-radius:12px}
+.photo-strip img{display:block;object-fit:contain;background:var(--paper);aspect-ratio:1;width:100%;border-radius:12px}
 .remove-photo{position:absolute;right:0;top:0;color:white;background:#111b;padding:0;width:32px;height:32px;font-size:1.2rem;border-radius:50%}
 #panelBody .draft-list{max-height:50dvh;margin-top:4px}
 .draft-item{display:flex;align-items:flex-start;gap:12px}

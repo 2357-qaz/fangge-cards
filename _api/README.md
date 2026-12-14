@@ -23,11 +23,13 @@ node _api/server.cjs
 
 将 HTTPS 服务的 `/v1/cards` 转发到本进程的同一路径，保留 Origin 和 Authorization 请求头，允许 OPTIONS 和 POST，允许 6 MB 的请求体并为模型预留至少 75 秒。不要在代理中记录请求体、响应正文和授权头，也不要缓存响应。静态网页更新不会替你启动或托管此进程。
 
-在网页「AI 制卡 → API」中输入完整 HTTPS 地址（含 `/v1/cards`）和服务访问码。开发时可将网页和后端都放在同一台电脑的回环地址上。网页可用 `python3 -m http.server 8080 --bind 127.0.0.1` 在无密钥文件的仓库根目录启动。浏览器中的 localhost 指向当前设备。
+在网页「设置 → 制卡 API 设置」中输入完整 HTTPS 地址（含 `/v1/cards`）和服务访问码，点「保存设置」。网页在本机 IndexedDB 保存地址、密文和不可导出的 CryptoKey，服务地址绑定到 AES-GCM 附加数据。可在同一处清除。本机加密无法防止同源脚本调用凭证，公开使用时应划分独立来源和用户账户。
+
+开发时可将网页和后端都放在同一台电脑的回环地址上。网页可用 `python3 -m http.server 8080 --bind 127.0.0.1` 在无密钥文件的仓库根目录启动。浏览器中的 localhost 指向当前设备。
 
 ## 接口约定
 
-请求为 `POST /v1/cards`，使用 `Authorization: Bearer <服务访问码>` 和 `Content-Type: application/json`。网页仅发送本次填写的笔记和图片，两个字段都需提供，其中至少一个非空。笔记上限 24,000 字符，最多 4 个 JPEG data URL，每个上限 1,400,000 字符。服务不接受远程图片链接。
+请求为 `POST /v1/cards`，使用 `Authorization: Bearer <服务访问码>` 和 `Content-Type: application/json`。PDF、PowerPoint 和 Word 在浏览器中提取为笔记与 JPEG 图片，沿用同一接口。网页仅发送本次确认的笔记和图片，两个字段都需提供，其中至少一个非空。笔记上限 24,000 字符，最多 4 个 JPEG data URL，每个上限 1,400,000 字符。服务不接受远程图片链接。
 
 ```json
 {"notes":"对方阵 A，det A 非零当且仅当 A 可逆。","images":[]}

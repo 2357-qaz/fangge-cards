@@ -8,17 +8,20 @@
     "build:cards": "node _cards/build.mjs"
   },
   "dependencies": {
+    "cfb": "1.2.2",
     "fflate": "0.8.4",
     "fzstd": "0.1.1",
     "katex": "0.19.1",
     "markdown-it": "15.0.3",
     "papaparse": "5.7.1",
+    "pdfjs-dist": "5.7.284",
     "react": "19.2.8",
     "react-dom": "19.2.8",
     "sql.js": "1.17.0"
   },
   "devDependencies": {
     "esbuild": "0.27.4",
+    "fake-indexeddb": "6.2.9",
     "jsdom": "26.1.0",
     "playwright": "1.62.1"
   }

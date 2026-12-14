@@ -4,6 +4,20 @@ const fs=require('node:fs');
 const {zipSync,strToU8}=require('fflate');
 const {zstdCompressSync}=require('node:zlib');
 const file=(name,bytes)=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(bytes)});
+function pdf(){
+  const body='BT /F1 12 Tf 10 80 Td (Conservation of energy) Tj ET';
+  const objects=['<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Count 1 /Kids [3 0 R] >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 120] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    '<< /Length '+body.length+' >>\nstream\n'+body+'\nendstream',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>'];
+  let text='%PDF-1.4\n',refs='0000000000 65535 f \n';
+  for(const [i,obj] of objects.entries()){
+    refs+=String(text.length).padStart(10,'0')+' 00000 n \n';
+    text+=(i+1)+' 0 obj\n'+obj+'\nendobj\n';
+  }
+  return file('notes.pdf',text+'xref\n0 6\n'+refs+'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+text.length+'\n%%EOF\n');
+}
 async function fixtures(){
   const SQL=await require('sql.js')();
   const db=new SQL.Database();
@@ -109,9 +123,27 @@ module.exports=async function study(browser,url,blockServer) {
     await tap('#searchToggle');await p.reload();
     assert.equal(await p.locator('#libraryDeck').innerText(),'物理');
     assert.deepEqual(await state(),before);
+    // Service configuration persists separately and never sends material on save.
+    await tap('#tab-plan');await tap('#apiSettings');
+    await p.locator('[aria-label=制卡服务地址]').fill('https://example.invalid/v1/cards');
+    await p.locator('[aria-label=服务访问码]').fill('test-secret');
+    await btn('保存设置');await waitClosed();
+    await p.reload();await tap('#apiSettings');
+    await p.waitForFunction(()=>document.querySelector('[aria-label=制卡服务地址]')?.value);
+    assert.equal(await p.locator('[aria-label=服务访问码]').inputValue(),'');
+    assert.ok(!await p.evaluate(()=>JSON.stringify(localStorage).includes('test-secret')));
+    const code=await p.evaluate(async()=>window.FanggeService.authorize(await window.FanggeService.describe()));
+    assert.equal(code,'test-secret');
+    await close();await tap('#tab-library');
     // Choosing an image, parsing ChatGPT output and practising work offline.
     await tap('[data-action=aiCards]');
-    await p.locator('#panel input[type=file]').setInputFiles({name:'notes.png',mimeType:'image/png',buffer:fs.readFileSync('icon-192.png')});
+    await p.getByText('example.invalid',{exact:true}).waitFor();
+    await tap('#panel [role=radio]:first-of-type');
+    await p.locator('#panel input[aria-label=选择文档]').setInputFiles(pdf());
+    await btn('提取到笔记');
+    await p.locator('[aria-label=笔记]').waitFor();
+    assert.match(await p.locator('[aria-label=笔记]').inputValue(),/Conservation of energy/);
+    await p.locator('#panel input[aria-label=选择照片]').setInputFiles({name:'notes.png',mimeType:'image/png',buffer:fs.readFileSync('icon-192.png')});
     await p.locator('.photo-strip img').waitFor();
     assert.ok(await p.locator('.photo-strip img').evaluate(n=>n.src.startsWith('data:image/jpeg;base64,')));
     const draft={front:'光子能量 $E$ 与频率的关系？',back:'$E=hν$',chapter:'光子'};
@@ -134,7 +166,7 @@ module.exports=async function study(browser,url,blockServer) {
     await tap('[data-rate=know]');await p.locator('#finish:not([hidden])').waitFor();
     assert.deepEqual((await state()).collections[0],accepted);
     assert.deepEqual(errors,[]);
-    console.log('PASS',browser.browserType().name(),'author, grade, update, offline XLSX/Anki imports, deck isolation, image drafts and chapter practice');
+    console.log('PASS',browser.browserType().name(),'author, grade, update, offline XLSX/Anki imports, deck isolation, persistent API settings, offline PDF, image drafts and chapter practice');
   } catch(error) {
     console.error('Deck UI',await panel(),await p.locator('#toast').textContent(),errors);
     throw error;

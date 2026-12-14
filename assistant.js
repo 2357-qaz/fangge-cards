@@ -1,38 +1,42 @@
 // A draft is held in this dialog only. Opening or switching a route cannot
 // issue a request. Both routes have the same preview and single durable write.
-window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row,label,input,safe,panel,choices,picture})=>{
+window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row,fieldFor,label,input,safe,panel,choices,picture})=>{
   const D=window.FanggeDrafts,F=window.Fangge,C=window.FanggeContent;
   let deck=selected(),save=transaction();
   const notes=el('textarea'),result=el('textarea'),files=el('input');
   const tabs=el('div','choices'),chat=el('div','ai-route'),api=el('div','ai-route');
   const strip=el('div','photo-strip'),pictures=[];
-  const access=input('服务访问码'),address=input('制卡服务地址','','https://…/v1/cards');
-  const key='fangge-extraction-url';
-  try {address.value=localStorage.getItem(key)||'';}catch{}
-  address.type='url';address.autocapitalize='off';address.spellcheck=false;
-  access.type='password';access.autocomplete='off';
+  const service=window.FanggeService,materials=window.FanggeMaterials;
+  const docs=el('input'),routeKey='fangge-ai-mode';
+  Object.assign(docs,{type:'file',accept:materials.accept,hidden:true});
+  docs.setAttribute('aria-label','选择文档');
+  files.setAttribute('aria-label','选择照片');
+  const choose=button('选择文档',()=>docs.click(),'outline');
+  let reading,configured;
   notes.rows=4;notes.maxLength=D.maxNotes;
   notes.setAttribute('aria-label','笔记');
-  notes.placeholder='粘贴课堂笔记，或选择照片';
+  notes.placeholder='粘贴笔记，或选择 PDF、PPT、Word 和照片';
   result.rows=3;result.maxLength=D.maxResponse;
   result.setAttribute('aria-label','ChatGPT 整理结果');
   result.placeholder='粘贴 ChatGPT 返回的 JSON';
   result.spellcheck=false;
   Object.assign(files,{type:'file',accept:'image/*',multiple:true,hidden:true});
   const upload=button('选择照片',()=>files.click(),'outline');
-  const caption=el('span','ai-count');
   const help=el('p');
   const share=button('分享照片与文字',sharePhotos,'outline');
   let loading=false,controller,mode='chat',drafts=[],previousText,scroll=0;
+  try{if(localStorage.getItem(routeKey)==='api')mode='api';}catch{}
   panel.addEventListener('close',()=>{
     controller?.abort();
-    access.value=notes.value=result.value='';
+    reading?.abort();notes.value=result.value='';
     pictures.length=drafts.length=0;
     if(!panel.open)panel.querySelector('#panelBody').replaceChildren();
   },{once:true});
   function tabsTo(value){
     if(controller)return;
+    if(mode!==value)try{localStorage.setItem(routeKey,value);}catch{}
     mode=value;
+    if(mode==='api')refreshService();
     choices([['chat','ChatGPT'],['api','API']],value,tabsTo,tabs,'整理方式');
     chat.hidden=value!=='chat';api.hidden=!chat.hidden;
     if(chat.hidden)link.tabIndex=-1;else link.tabIndex=0;
@@ -43,10 +47,18 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
       const img=el('img');img.src=src;img.alt='笔记照片 '+(i+1);
       const del=button('×',()=>{pictures.splice(i,1);photos();},'remove-photo');
       del.setAttribute('aria-label','移除照片 '+(i+1));
-      const thumb=el('div');thumb.append(img,del);strip.append(thumb);
+      const view=button('',()=>{
+        const preview=el('img','material-image');preview.src=src;preview.alt=img.alt;
+        const download=el('a','outline','保存图片');
+        download.dataset.glassHost='';download.href=src;download.download='note-'+(i+1)+'.jpg';
+        modal('图片 '+(i+1)+' / '+pictures.length,preview,row(button('返回',start),download));
+      },'view-photo');
+      view.append(img);
+      const thumb=el('div');thumb.append(view,del);strip.append(thumb);
     });
     strip.hidden=!pictures.length;
-    caption.textContent=loading?'处理照片中':pictures.length+' / '+D.maxPhotos;
+    upload.querySelector('span').textContent=loading?'处理中…':pictures.length?'照片 '+pictures.length+' / '+D.maxPhotos:'选择照片';
+    choose.disabled=loading;
     upload.disabled=loading || pictures.length>=D.maxPhotos;
     share.hidden=!pictures.length || !navigator.share || !navigator.canShare;
     help.textContent=pictures.length?'复制只含文字，请在 ChatGPT 里附上照片。':'把整理要求发给 ChatGPT，再贴回结果。';
@@ -72,6 +84,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
     try{await navigator.share(payload);}catch(e){if(e.name!=='AbortError')throw Error('分享失败，请手动附图');}
   }
   const copy=button('复制整理要求',async()=>{
+    if(loading)return toast('照片处理中');
     const text=D.prompt(notes.value);
     try {
       await navigator.clipboard.writeText(text);
@@ -88,17 +101,18 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
   const send=action('发送并预览',async()=>{
     if(!notes.value.trim()&&!pictures.length)throw Error('请先填写笔记或选择照片');
     if(loading)throw Error('照片处理中');
-    const url=D.endpoint(address.value.trim());
-    const token=access.value.trim();
-    if(!token||/^sk-/i.test(token))throw Error('请填写制卡服务访问码，不要使用模型密钥');
+    if(!configured?.version)return configure();
+    const url=configured.url;
     const job=new AbortController();
     controller=job;
     const timer=setTimeout(()=>job.abort(),90000);
     const payload=JSON.stringify({notes:notes.value.trim(),images:pictures});
     send.querySelector('span').textContent='正在整理…';
     cancel.hidden=false;
-    for(const node of [notes,tabs,photoRow,strip,endpointField,accessField])node.inert=true;
+    for(const node of [notes,tabs,photoRow,strip,status])node.inert=true;
     try {
+      const token=await service.authorize(configured);
+      if(job.signal.aborted || !send.isConnected || !panel.open)return;
       const response=await fetch(url,{
         method:'POST',signal:job.signal,redirect:'error',credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',
         headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:payload
@@ -109,27 +123,95 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
       const text=await response.text();
       if(job.signal.aborted || !send.isConnected || !panel.open)return;
       load(text);
-      try {localStorage.setItem(key,url);}catch{}
     } catch(e) {
       if (!send.isConnected || !panel.open)return;
       if(job.signal.aborted) return toast(job.signal.reason==='cancel'?'已取消':'请求超时，请稍后重试');
+      if(/设置已变化/.test(e.message))refreshService();
       if(e instanceof TypeError)throw Error('连接失败，请检查网络、服务地址和跨域设置');
       throw e;
     } finally {
       clearTimeout(timer);controller=null;cancel.hidden=true;
       send.querySelector('span').textContent='发送并预览';
-      for(const node of [notes,tabs,photoRow,strip,endpointField,accessField])node.inert=false;
+      for(const node of [notes,tabs,photoRow,strip,status])node.inert=false;
     }
   });
   const cancel=button('取消请求',()=>controller?.abort('cancel'),'outline');cancel.hidden=true;
-  const endpointField=label('制卡服务地址',address),accessField=label('服务访问码',access);
-  address.oninput=()=>{access.value='';};
-  api.append(endpointField,accessField,el('p','','仅向该服务发送本次笔记和照片。访问码不会保存。'),send,cancel);
-  const photoRow=row(upload,caption);photoRow.classList.add('photo-row');
+  function configure(){
+    service.configure({el,button,modal,toast,row,fieldFor,panel},start);
+  }
+  const detail=el('small'),settings=button('设置',configure,'text-action'),status=row(detail,settings);
+  status.classList.add('service-status');
+  let revision=0;
+  async function refreshService(){
+    const current=++revision;
+    configured=null;detail.textContent='读取配置中…';send.hidden=true;
+    try{
+      const saved=await service.describe();
+      if(current!==revision)return;
+      configured=saved;
+      detail.textContent=saved.version?new URL(saved.url).host:'尚未配置制卡服务';
+      detail.title=saved.url;
+      settings.textContent=saved.version?'设置':'去设置';
+      send.hidden=!saved.version;
+    }catch(e){if(current===revision)detail.textContent=e.message;}
+  }
+  api.append(status,send,cancel);
+  const photoRow=row(choose,upload);photoRow.classList.add('photo-row');
   function start(){
     tabsTo(mode);photos();
-    modal('AI 制卡',tabs,notes,files,photoRow,strip,chat,api);
+    modal('AI 制卡',tabs,notes,files,docs,photoRow,strip,chat,api);
   }
+
+  docs.onchange=safe(async()=>{
+    const file=docs.files[0];docs.value='';
+    if(!file || loading || reading || controller)return;
+    const job=new AbortController(),signal=job.signal;
+    reading=job;
+    const fileName=el('b','file-title',file.name);
+    const progress=el('p','material-status','正在读取文档…');
+    progress.setAttribute('role','status');
+    const cancel=button('返回',()=>{job.abort();reading=null;start();});
+    modal('选取资料',fileName,progress,cancel);
+    let reader;
+    try{
+      reader=await materials.open(file,signal);
+    }catch(e){
+      if(!signal.aborted){
+        job.abort();reading=null;
+        progress.textContent=/[一-龥]/.test(e.message)?e.message:'无法读取，请检查文档格式或另存为 PDF';
+      }
+      return;
+    }
+    if(signal.aborted || !panel.open)return;
+    const count=reader.count+' '+reader.unit;
+    const range=input('提取范围','','全部，可填 1-3, 5');
+    range.maxLength=160;
+    const type=el('select');
+    type.setAttribute('aria-label','读取方式');
+    if(reader.media)type.add(new Option(reader.pdf?'自动识别扫描页':'文字和配图','auto'));
+    type.add(new Option('仅文字','text'));
+    if(reader.pdf)type.add(new Option('整页转图','image'));
+    const hint=()=>{progress.textContent=type.value==='image'?'适合公式和图表，每批最多 4 页。':
+      reader.media?'每批最多 24,000 字和 4 张图。':'旧版 Office 文档仅读取正文。';};
+    range.oninput=type.onchange=hint;hint();
+    const submit=action('提取到笔记',async()=>{
+      range.disabled=type.disabled=true;
+      try{
+        const {text,images,skipped}=await materials.extract(reader,range.value,type.value,{
+          picture,signal,notes:notes.value.trim(),used:pictures.length,
+          progress:(n,total)=>{progress.textContent='正在提取　'+n+' / '+total;},
+        });
+        if(signal.aborted || !panel.open || !submit.isConnected)return;
+        notes.value=text;
+        pictures.push(...images);
+        job.abort();reading=null;start();
+        if(skipped)toast('已跳过 '+skipped+' 个无文字内容的片段');
+      }catch(e){
+        if(!signal.aborted)progress.textContent=/[一-龥]/.test(e.message)?e.message:'提取失败，请缩小范围或换一种读取方式';
+      }finally{range.disabled=type.disabled=false;}
+    });
+    modal('选取资料',fileName,label('提取范围 · 共 '+count,range),reader.media&&label('读取方式',type),progress,row(cancel,submit));
+  });
   function load(raw) {
     drafts=D.read(raw).map(card=>({card,checked:true}));
     previousText=mode==='chat'?raw:undefined;

@@ -865,13 +865,15 @@
     backup.dataset.glassHost='';
     backup.href='#backup';
     backup.id='backupBtn';
-    for (const host of [save,backup]) {
+    const service=button('制卡 API 设置',()=>window.FanggeService.configure({el,button,modal,toast,row,fieldFor,panel}));
+    service.id='apiSettings';
+    for (const host of [save,backup,service]) {
       host.addEventListener('pointerdown',e=>{
         if(e.isPrimary && e.button===0 && !e.ctrlKey && !e.metaKey) planTap(host,e);
       });
       host.addEventListener('pointercancel',()=>host.querySelector('.plan-light')?.remove());
     }
-    fillPage(plan.board,save,backup);
+    fillPage(plan.board,save,service,backup);
   };
   actions.extra = async()=>{
     await updateActive(d=>{
