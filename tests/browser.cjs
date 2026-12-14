@@ -304,6 +304,14 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     assert.ok(await el('#seriesMaterial').isVisible());
     await el('#books details:last-child summary').press('Space');
     await page.waitForFunction(()=>!document.querySelector('#books details:last-child').open);
+    if (glass) {
+      await seriesTone(colorScheme);
+      // Exercise a delayed layout change without another details toggle.
+      await el('#books').evaluate(n=>n.style.minHeight='1200px');
+      await el('#bookFrame canvas').waitFor({state:'detached'});
+      await el('#books').evaluate(n=>n.style.removeProperty('min-height'));
+      await seriesTone(colorScheme);
+    }
     await noOverflow();
     await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
