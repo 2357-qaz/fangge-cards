@@ -179,6 +179,11 @@
       check(validSettings(src.settings) && plain(src.days) && Array.isArray(src.skipped));
       const { mode, limit, filter } = src.settings;
       db.settings = { mode, limit, filter };
+      // Older files have no combined plan. Leave their per-deck settings intact.
+      if ('inPlan' in src.settings) {
+        check(typeof src.settings.inPlan==='boolean');
+        db.settings.inPlan=src.settings.inPlan;
+      }
       for (const [k, row] of Object.entries(src.days)) {
         check(/^\d{1,7}$/.test(k) && plain(row));
         const stats = emptyDay();

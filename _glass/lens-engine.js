@@ -9,6 +9,14 @@ export const SPRINGS = {
   slide: {...original.slide, omega:original.slide.omega * speed}
 };
 
+const spectrum = [
+  [0,'#fa8e5d'],[.14,'#ffd68d'],[.27,'#8cead643'],[.40,'#50d5e9'],
+  [.53,'#679fff'],[.67,'#b19aff65'],[.81,'#f18ed8'],[1,'#fa8e5d']
+];
+// The plan buttons stretch this same light along their wider contours.
+document.documentElement.style.setProperty('--lens-spectrum',
+  spectrum.map(([at,color])=>color+' '+at*100+'%').join(','));
+
 // Draw inside the lens's actual swollen outline. The engine clears this
 // canvas between frames and stops drawing altogether when the lens rests.
 function paintRim(ctx, shape) {
@@ -18,14 +26,7 @@ function paintRim(ctx, shape) {
   ctx.save();
   ctx.setTransform(ctx.canvas.width / width, 0, 0, ctx.canvas.height / height, 0, 0);
   const light = ctx.createConicGradient(performance.now() * Math.PI / 690, cx, cy);
-  light.addColorStop(0,    '#fa8e5d');
-  light.addColorStop(.14,  '#ffd68d');
-  light.addColorStop(.27,  '#8cead643');
-  light.addColorStop(.40,  '#50d5e9');
-  light.addColorStop(.53,  '#679fff');
-  light.addColorStop(.67,  '#b19aff65');
-  light.addColorStop(.81,  '#f18ed8');
-  light.addColorStop(1,    '#fa8e5d');
+  for (const [at,color] of spectrum) light.addColorStop(at,color);
   ctx.strokeStyle = light;
   for (const [inset, size, alpha] of [[2.8, 4.5, .11], [1.65, 1.5, .42]]) {
     ctx.globalAlpha = alpha * strength;

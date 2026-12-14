@@ -5,7 +5,7 @@ const path=require('node:path');
 const {JSDOM}=require('jsdom');
 const F=require('../core'), cat=F.catalog(require('../bank'));
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-const code=['bank.js','core.js','content.js','workshop.js','app.js'].map(read).join('\n');
+const code=['bank.js','core.js','content.js','workshop.js','plan.js','app.js'].map(read).join('\n');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function page(t,{limit=2,legacy,seed,voice=false,hash=''}={}) {
   const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://example.test/cards/'+hash});
@@ -355,4 +355,97 @@ test('disclosures are independent and survive searches as well as navigation',as
   await click('details:nth-child(3) summary');
   assert.ok(!$('details:nth-child(3)').open);
   assert.equal(raw(),before);
+});
+
+test('daily deck selection chains two independent one-card sessions without mixing grades',async t=>{
+  const seed=F.blank(),d=F.createDeck(seed,'线性代数',[{front:'秩',back:'极大无关组的向量个数'}]);
+  const off=F.createDeck(seed,'暂停',[{front:'a',back:'b'}]);
+  d.progress.settings.mode='reverse';
+  const {$,w,click,state,rate}=page(t,{seed,limit:1,hash:'#plan'});
+  const rows=[...w.document.querySelectorAll('.plan-row')];
+  assert.equal(rows.length,3);
+  assert.equal(rows[0].querySelector('.plan-check').getAttribute('aria-checked'),'true');
+  await click(rows[1].querySelector('summary'));
+  await click(rows[1].querySelector('.plan-check'));
+  rows[1].querySelector('input').value='1';
+  assert.equal(rows[1].querySelector('select'),null);
+  await click('#savePlan');
+  assert.equal(w.location.hash,'#home');
+  assert.equal(state().revision,1);
+  assert.equal(state().collections[1].progress.settings.inPlan,false);
+  assert.match($('#detail').textContent,/2 组 · 今日还剩 2 张/);
+  await click('#start');await rate('know');
+  assert.equal($('#nextDeck').hidden,false);
+  assert.match($('#nextDeck').textContent,/线性代数/);
+  await click('#nextDeck');
+  assert.equal($('#deckTitle').textContent,'线性代数');
+  assert.match($('#front').textContent,/极大无关/);
+  await rate('fuzzy');
+  assert.equal($('#nextDeck').hidden,true);
+  const saved=F.parse(F.portable(state()),cat);
+  assert.equal(F.count(saved),1);
+  assert.equal(F.count(F.active(saved,d.id)),1);
+  assert.equal(F.count(F.active(saved,off.id)),0);
+  assert.equal(F.active(saved,d.id).days[F.day()].fuzzy,1);
+  assert.equal(saved.days[F.day()].know,1);
+  await click('#endUndo');
+  assert.equal(F.count(state()),1);
+  assert.equal(F.count(state().collections[0].progress),0);
+  await click('#study .back');await click('#tab-plan');
+  assert.equal($('#pageBody [role=checkbox][aria-checked=false]').getAttribute('aria-label'),'暂停加入每日计划');
+});
+
+test('invalid quota blocks the whole save, zero keeps reviews, and other decks keep their extras',async t=>{
+  const seed=F.blank(),d=F.createDeck(seed,'微积分',[{front:'a',back:'b'}]);
+  F.grade(seed,cat.ranked[0],'fuzzy',F.day()-1);
+  seed.days[F.day()]={...F.emptyDay(),extra:4};
+  d.progress.days[F.day()]={...F.emptyDay(),extra:5};
+  const {$,w,click,raw,state}=page(t,{seed,hash:'#plan'});
+  const before=raw(),inputs=w.document.querySelectorAll('.plan-drum input');
+  inputs[0].value='0';
+  inputs[1].value='101';
+  await click('#savePlan');
+  assert.equal(raw(),before);assert.equal(w.location.hash,'#plan');
+  assert.equal(inputs[1].closest('details').open,true);
+  inputs[1].value='20';
+  await click('#savePlan');
+  assert.equal(state().days[F.day()].extra,0);
+  assert.equal(state().collections[0].progress.days[F.day()].extra,5);
+  const p=F.build(cat,state(),F.day());
+  assert.equal(p.dueCount,1);assert.equal(p.fresh.length,0);
+  await click('#start');assert.equal($('#front .word').textContent,cat.ranked[0].w);
+});
+
+test('editing a quota selects that deck, scroll clamps at both ends, and plans round-trip',async t=>{
+  const seed=F.blank(),d=F.createDeck(seed,'公式',[{front:'E',back:'mc²'}]);
+  d.progress.settings.limit=99;
+  const {$,w,click,state}=page(t,{seed,hash:'#plan'});
+  await click('.plan-check');
+  const second=w.document.querySelectorAll('.plan-row')[1];
+  await click(second.querySelector('summary'));
+  const field=second.querySelector('input');
+  const wheel=dy=>field.dispatchEvent(new w.WheelEvent('wheel',{deltaY:dy,bubbles:true,cancelable:true}));
+  wheel(-120);wheel(-120);
+  assert.equal(field.value,'100');
+  assert.equal(second.querySelector('.plan-check').getAttribute('aria-checked'),'true');
+  field.value='0';wheel(100);assert.equal(field.value,'0');
+  wheel(-120);assert.equal(field.value,'1');
+  await click('#savePlan');
+  assert.equal($('#scope').textContent,'公式');
+  const doc=F.parse(F.portable(state()),cat);
+  assert.equal(doc.settings.inPlan,false);
+  assert.deepEqual(doc.collections[0].progress.settings,{limit:1,filter:'all',mode:'read',inPlan:true});
+  doc.settings.inPlan='yes';
+  assert.throws(()=>F.parse(F.portable(doc),cat));
+});
+
+test('a conflicting plan from another window cannot be overwritten by a stale draft',async t=>{
+  const {$,w,click,state}=page(t,{hash:'#plan'});
+  $('#pageBody input').value='5';
+  const other=state();
+  other.settings.limit=9;other.revision++;
+  w.localStorage.setItem(F.KEY,JSON.stringify(other));
+  await click('#savePlan');
+  assert.equal(state().settings.limit,9);assert.equal(w.location.hash,'#plan');
+  assert.match($('#toast').textContent,/另一窗口/);
 });

@@ -3,6 +3,7 @@
 import { useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { GlassCounter } from 'liquid-glass/glass-counter';
 import { GlassCard } from 'liquid-glass/glass-card';
 import { GlassLens } from 'liquid-glass/glass-lens';
 import { GlassLayer } from 'liquid-glass/glass-layer';
@@ -58,7 +59,8 @@ function enhance() {
       root = createRoot(document.createDocumentFragment());
     }
     const hosts = document.querySelectorAll('#app > :is(:not([hidden]),[data-leaving]) [data-glass-host]:not(.series-card), #panel[open] [data-glass-host]');
-    const surfaces = Array.from(hosts, host => {
+    // A large collection can have hundreds of closed plan rows.
+    const surfaces = Array.from(hosts).filter(host=>!host.closest('details:not([open])')).map(host => {
       if (!keys.has(host)) keys.set(host, ++count);
       return createPortal(<Surface host={host} />, host, String(keys.get(host)));
     });
@@ -89,7 +91,7 @@ function enhance() {
         [...r.addedNodes,...r.removedNodes].some(hasHost))) render();
   });
   for (const body of document.querySelectorAll('#books, #pageBody, #panelBody')) {
-    changes.observe(body, {childList:true, subtree:true, attributeFilter:['data-selection','data-folding']});
+    changes.observe(body, {childList:true, subtree:true, attributeFilter:['data-selection','data-folding','open']});
   }
   observer.observe(document.querySelector('#seriesMaterial'), {attributeFilter:['hidden']});
   observer.observe(document.querySelector('#deckBar'), {attributeFilter:['data-droplet']});
@@ -98,4 +100,24 @@ function enhance() {
   render();
 }
 
+// The digit drums do not need WebGL. Keep a native number input as the
+// single editable value and only mount the reels of open plan rows.
+function counters() {
+  const page = document.getElementById('pageBody');
+  const root = createRoot(document.createDocumentFragment());
+  function render() {
+    const hosts = page.querySelectorAll('details[open] [data-reel]');
+    root.render(Array.from(hosts, host => createPortal(
+      <GlassCounter value={Number(host.dataset.reel)} follow locales="zh-CN" />,
+      host, host.closest('details').dataset.deck
+    )));
+  }
+  const watch = new MutationObserver(records=>{
+    if (records.some(r=>r.target===page || r.type==='attributes')) render();
+  });
+  watch.observe(page, {childList:true,subtree:true,attributeFilter:['open','data-reel']});
+  render();
+}
+
+counters();
 enhance();

@@ -172,11 +172,6 @@
     field.append(input);
     return field;
   }
-  function formLabel(title, input) {
-    const label=el('label','',title);
-    label.append(fieldFor(input));
-    return label;
-  }
   const features = {
     errors:'错词本', skipped:'已跳过的熟词', calendar:'学习日历',
     pairs:'易混词填空', plan:'每日计划', backup:'备份与恢复'
@@ -226,7 +221,8 @@
     old.dataset.glassSkip='';
     for (const prop of ['top','left','width']) old.style.setProperty('--old-'+prop,bounds[prop]+'px');
 
-    const across=!from.playing && !to.playing && from.tab!==to.tab;
+    const action=from.key==='plan' && tap?.plan;
+    const across=!action && !from.playing && !to.playing && from.tab!==to.tab;
     const back=(from.playing && !to.playing) || parentTab[from.key]===to.key || from.key==='finish';
     const sign=across ? Math.sign(tabIndex(to.tab)-tabIndex(from.tab)) : 0;
     // A full viewport on phones, one content column plus gutters on desktop.
@@ -239,7 +235,7 @@
     // A child remembers the tap that opened it. Back closes toward the same
     // point, unless a resize, scrolling or a direct link made it irrelevant.
     const mask=!across && window.CSS?.supports('mask-clip','no-clip') && !matchMedia('(forced-colors: active)').matches;
-    if (tap && parentTab[to.key]===from.key) to.origin={...tap,width:innerWidth};
+    if (tap && (action || parentTab[to.key]===from.key)) to.origin={...tap,width:innerWidth};
     const origin=back && parentTab[from.key]===to.key ? from.origin : to.origin;
     const radial=mask && origin?.width===innerWidth && origin.y<innerHeight &&
       CSS.supports('mask-composite','exclude') && (!back || !window.scrollY);
@@ -267,11 +263,16 @@
           maskPosition:(x-r)+'px '+(y-r)+'px,50% 50%',
           maskSize:2*r+'px '+2*r+'px,calc(100% + 100px) calc(100% + 100px)'
         });
-        return [edge(back?reach:1,start),edge(back?1:reach,end)];
+        const first=edge(back?reach:1,start),last=edge(back?1:reach,end);
+        // A short lead-in keeps the running light visible on a quick tap.
+        // The route, save and tab selection have already taken effect.
+        if (action) return [first,{...first,offset:.24,easing:'cubic-bezier(.25,.45,.3,1)'},last];
+        return [first,last];
       }
       return [{opacity:incoming?0:1,transform:start},{opacity:incoming?1:0,transform:end}];
     }
-    const shared=radial ? {duration:slideMs(back?285:350),easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
+    const shared=radial && action ? {duration:slideMs(480),easing:'linear'} :
+      radial ? {duration:slideMs(back?285:350),easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
       across ? {duration:slideMs(300),easing:'cubic-bezier(.32,.12,.23,1)'} : null;
     const out=old.animate(frames(false,'none',exit),{
       ...(shared || {duration:slideMs(135),easing:'cubic-bezier(.28,.1,.48,1)'}),fill:'forwards'});
@@ -279,14 +280,14 @@
       shared || {duration:slideMs(270),delay:slideMs(64),easing:'cubic-bezier(.22,.8,.24,1)',fill:'backwards'});
     let wave;
     if (radial && !back) {
-      wave=el('div','tap-wave');
+      wave=el('div',action?'tap-wave plan-wave':'tap-wave');
       wave.setAttribute('aria-hidden','true');
       wave.dataset.glassSkip='';
       wave.style.left=origin.x+'px';
       wave.style.top=origin.y+'px';
       document.body.append(wave);
       wave.animate([{transform:'scale(.08)',opacity:.9},{transform:'scale(.56)',opacity:.68,offset:.55},{transform:'scale(1)',opacity:0}],
-        {duration:slideMs(330),easing:'cubic-bezier(.2,.55,.33,1)',fill:'forwards'});
+        {duration:slideMs(action?380:330),delay:action?slideMs(90):0,easing:'cubic-bezier(.2,.55,.33,1)',fill:'both'});
     }
     function retire() {
       out.onfinish=null;
@@ -333,7 +334,7 @@
     const sub = features[route];
     const target = sub ? 'feature' : route;
     view(target,tap);
-    $('featureDeck').textContent=['backup','pairs'].includes(route)?'':deckTitle();
+    $('featureDeck').textContent=['backup','pairs','plan'].includes(route)?'':deckTitle();
     const tab = parentTab[route] || route;
     const prev = $('tabs').dataset.selection;
     $('featureTitle').textContent = sub || '';
@@ -386,7 +387,10 @@
     const a=e.target.closest('a[href^="#"]');
     if (!a || !routes.has(a.hash.slice(1)) || e.button!==0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    if (a.hash.slice(1)!==route) navigate(a.hash.slice(1),false,e.detail ? {x:e.clientX,y:e.clientY} : null);
+    if (a.hash.slice(1)!==route) {
+      const origin=a.id==='backupBtn' ? planTap(a,e) : e.detail ? {x:e.clientX,y:e.clientY} : null;
+      navigate(a.hash.slice(1),false,origin);
+    }
   });
   const renderFeature = {};
   function refresh() {
@@ -444,8 +448,23 @@
     return [['','大学英语六级',db.data,english.all.length],
       ...db.data.collections.map(d=>[d.id,d.name,d.progress,d.cards.length])];
   }
+  // Each session still belongs to exactly one deck, including a retry.
+  // Never intermingle cards, modes, or undo records across decks.
+  function todayGroups(today=F.day(),current) {
+    return deckChoices().filter(([, ,d])=>d.settings.inPlan).map(([id,name,d])=>{
+      const p=id===activeId && current ? current :
+        F.build(id?F.deckCatalog(F.collection(db.data,id)):english,d,today);
+      return {id,name,left:p.dueCount+p.fresh.length};
+    });
+  }
+  function nextGroup(groups) {
+    const index=groups.findIndex(g=>g.id===activeId);
+    if(index===-1 || groups[index].left) return;
+    return groups.slice(index+1).concat(groups.slice(0,index)).find(g=>g.left);
+  }
   function renderPickers() {
-    const labels=deckChoices().map(([id,name,progress,total])=>[id,name+'　'+F.count(progress)+' / '+total]);
+    const labels=deckChoices().map(([id,name,progress,total])=>[id,name+'　'+F.count(progress)+' / '+total+
+      (db.data.collections.length && progress.settings.inPlan?' · 每日':'')]);
     for(const field of pickers) {
       if (field.length!==labels.length || labels.some(([id,text],i)=>
         field.options[i].value!==id || field.options[i].textContent!==text)) {
@@ -667,7 +686,7 @@
       if (b !== undefined) span.append(el('span','goal','/ '+b));
       return span;
     };
-    const total=custom?Math.max(stats.fresh,Math.min(target,p.left+stats.fresh)):Math.max(target,stats.fresh);
+    const total=Math.max(stats.fresh,Math.min(target,p.left+stats.fresh));
     $('summary').replaceChildren(meta(custom?'新卡':'新词',stats.fresh,total),meta('待复习',p.dueCount));
     // Each square is one word. After a very long session keep the count exact
     // and cap the drawing at five rows, including on narrow screens.
@@ -676,6 +695,9 @@
     grid.replaceChildren(...Array.from({length:num},(_,i)=>el('i',i<filled?'filled':'')));
     grid.hidden = !num;
     const detail=[];
+    const groups=s.settings.inPlan ? todayGroups(renderedDay,p) : [];
+    const next=nextGroup(groups);
+    if(groups.length>1) detail.push(groups.length+' 组 · 今日还剩 '+groups.reduce((n,g)=>n+g.left,0)+' 张');
     if (p.wrongCount>10) detail.push('待复习'+(custom?'错题 ':'错词 ')+p.wrongCount+'，本轮 10');
     if (p.retry.length) detail.push('待二刷 '+p.retry.length);
     if (!custom && !p.queue.length && !p.left && stats.fresh < target) detail.push('当前范围已无新词');
@@ -690,7 +712,13 @@
     $('extra').hidden = p.queue.length>0 || !p.left;
     if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+units();
     $('start').hidden = !$('extra').hidden;
-    $('homeTitle').textContent = !p.queue.length && done ? '今日已完成' : '今日任务';
+    if(next) {
+      $('startLabel').textContent='下一组 · '+next.name;
+      $('start').disabled=$('start').hidden=false;
+      $('extra').hidden=true;
+    }
+    const manual=!s.settings.inPlan && db.data.settings.inPlan!==undefined;
+    $('homeTitle').textContent=manual?'单组学习':!p.queue.length && done && !next?'今日已完成':'今日任务';
   }
   async function changeMode(k) {
     if (busy) return;
@@ -704,32 +732,58 @@
     } else renderHome();
   }
   actions.mode = () => modal('学习方式', choices(availableModes(),session.mode,changeMode));
+  function planTap(host,e) {
+    const r=host.getBoundingClientRect();
+    const point=e.type==='pointerdown' || e.detail>0;
+    const x=point?e.clientX:r.left+r.width/2, y=point?e.clientY:r.top+r.height/2;
+    const tap={x,y,plan:true};
+    if(reduce() || !r.width || matchMedia('(forced-colors: active)').matches) return tap;
+    const last=host.querySelector('.plan-light');
+    if (last && e.type==='click' && point) return tap;
+    last?.remove();
+    const light=el('span','plan-light');
+    light.setAttribute('aria-hidden','true');
+    light.dataset.glassSkip='';
+    light.style.setProperty('--x',(x-r.left)/r.width*100+'%');
+    light.style.setProperty('--y',(y-r.top)/r.height*100+'%');
+    light.style.setProperty('--aspect',r.height/r.width);
+    light.style.setProperty('--orbit',slideMs(520)+'ms');
+    light.append(el('span','plan-rim'));
+    light.addEventListener('animationend',event=>{if(event.target===light) light.remove();});
+    host.append(light);
+    return tap;
+  }
   renderFeature.plan = () => {
-    const version=routeVersion;
-    const s = data().settings;
-    const limit = el('input');
-    Object.assign(limit,{type:'number',min:0,max:100,step:1,inputMode:'numeric',value:s.limit});
-    const filter = el('select');
-    for (const [key,name] of Object.entries(filters)) filter.add(new Option(name,key,false,s.filter===key));
-    const save = button('保存计划', async()=>{
-      if (!limit.value || !limit.checkValidity()) return toast('请输入 0 到 100 的整数');
-      await updateActive(d=>{
-        d.settings.limit=Number(limit.value);
-        d.settings.filter=filter.value;
-        if (d.days[F.day()]) d.days[F.day()].extra=0;
-      });
-      renderHome();
-      if (routeVersion===version) navigate('home');
+    const version=routeVersion,epoch=db.data.epoch;
+    const plan=window.FanggePlan.build({el,button,fieldFor,disclosure},deckChoices(),activeId,filters);
+    let saving=false;
+    const save = button('保存计划', async e=>{
+      if(saving) return;
+      const tap=planTap(save,e);
+      const apply=plan.read();
+      saving=true;
+      try { await db.update(apply,{epoch}); }
+      finally { saving=false; }
+      if(routeVersion!==version) return;
+      const groups=todayGroups();
+      const first=groups.find(g=>g.id===activeId && g.left) || groups.find(g=>g.left) ||
+        groups.find(g=>g.id===activeId) || groups[0];
+      selectDeck(first?.id ?? activeId);
+      navigate('home',false,tap);
       toast('每日计划已保存');
     },'primary');
+    save.id='savePlan';
     const backup=el('a','outline','备份与恢复');
     backup.dataset.glassHost='';
     backup.href='#backup';
     backup.id='backupBtn';
-    const reset=data().days[F.day()]?.extra;
-    fillPage(formLabel(isCustom()?'每日新卡':'每日新词',limit),!isCustom() && formLabel('新词范围',filter),
-      note(isCustom()?'填 0 只复习本组到期卡片。':'填 0 只复习。六级各组到期词都会保留。'),
-      reset && note('保存将取消今天剩余的追加名额。'),save,backup);
+    for (const host of [save,backup]) {
+      host.addEventListener('pointerdown',e=>{
+        if(e.isPrimary && e.button===0 && !e.ctrlKey && !e.metaKey) planTap(host,e);
+      });
+      host.addEventListener('pointercancel',()=>host.querySelector('.plan-light')?.remove());
+    }
+    fillPage(plan.board,save,backup);
   };
   actions.extra = async()=>{
     await updateActive(d=>{
@@ -775,10 +829,25 @@
   }
   actions.start = () => {
     refresh();
+    const today=F.day(),p=F.build(cat,data(),today);
+    if (!p.queue.length && data().settings.inPlan) {
+      const next=nextGroup(todayGroups(today,p));
+      if (next) return startGroup(next.id);
+    }
     if(isCustom() && !cat.all.length) return actions.newCard();
-    const p = F.build(cat,data(),F.day());
     if (!p.queue.length) return renderHome();
     begin(p.queue,'今日任务');
+  };
+  function startGroup(id) {
+    selectDeck(id);
+    renderHome();
+    begin(F.build(cat,data(),F.day()).queue,'今日任务');
+  }
+  actions.nextDeck=()=>{
+    refresh();
+    const next=nextGroup(todayGroups());
+    if(!next) return leave();
+    startGroup(next.id);
   };
   actions.drill=()=>{
     refresh();
@@ -1035,8 +1104,14 @@
     }));
     progress($('reviewGrid'),s.first.map(x=>x.c),s.first.map(x=>x.k));
     const p=F.build(cat,data(),F.day());
-    const next=forecast()[0];
-    $('dueLine').textContent=n ? (s.practice?'':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+units():'今日计划已完成')+' · 明日待复习 '+next+units()) : '可在「已跳过」中恢复';
+    const following=!s.practice && s.title==='今日任务' && nextGroup(todayGroups(F.day(),p));
+    $('nextDeck').hidden=!following;
+    if(following) $('nextDeck').querySelector('span').textContent='下一组 · '+following.name;
+    const manual=!data().settings.inPlan && db.data.settings.inPlan!==undefined;
+    const status=p.queue.length ? '今日仍有 '+(p.dueCount+p.fresh.length)+units() :
+      following || manual ? '本组已完成' : '今日计划已完成';
+    $('dueLine').textContent=!n ? '可在「已跳过」中恢复' : s.practice ? '' :
+      status+' · 明日待复习 '+forecast()[0]+units();
     $('dueLine').hidden=!$('dueLine').textContent;
     $('retry').hidden=!weak.length || weak.length===n;
     $('retryLabel').textContent='只练红灰格 · '+weak.length+units();
