@@ -131,3 +131,44 @@ test('chapter imports merge exact names and reject incomplete batches and invali
     assert.throws(()=>F.parse(F.portable(copy),english));
   }
 });
+
+test('CET-6 supplements share a quota but keep separate identities, skips, retries and history',()=>{
+  const doc=F.blank(), stock=english.ranked[0];
+  assert.equal(F.cetCatalog(english,doc),english);
+  assert.equal(F.personalDeck(doc).id,F.SUPPLEMENT);
+  assert.equal(doc.collections.length,0);
+  const other=F.createDeck(doc,'六级 · 我的补充',[item()]);
+  const extra=F.personalDeck(doc,true);
+  assert.notEqual(extra.name,other.name);
+  F.addRows(extra,[{...item(stock.w,'另一个含义'),chapter:'语境'},item('提示','答案')]);
+  const cat=F.cetCatalog(english,doc), [a,b]=cat.groups.get(F.SUPPLEMENT).cards;
+  assert.equal(a.w,stock.w);assert.equal(b.w,undefined);
+  assert.equal(english.byWord.has(a.id),false);assert.equal(cat.byWord.get(stock.w),stock);
+  assert.equal(cat.byWord.get(a.id),a);
+  doc.settings.limit=3;
+  assert.deepEqual(F.build(cat,doc,today).fresh,[a,stock,b]);
+  for(const filter of ['advanced','core','original']){
+    doc.settings.filter=filter;
+    assert.deepEqual(F.build(cat,doc,today).fresh,F.build(english,doc,today).fresh);
+  }
+  doc.settings.filter='all';
+  F.grade(doc,a,'wrong',today);
+  assert.equal(F.get(doc,stock),undefined);
+  const {st,retry}=F.grade(doc,stock,'know',today);
+  const plan=F.build(cat,doc,today);
+  assert.deepEqual(plan.retry,[a]);
+  assert.deepEqual(plan.fresh,[b]);assert.equal(plan.stats.fresh,2);
+  assert.equal(F.count(doc),2);assert.equal(F.count(other.progress),0);
+  assert.equal(doc.days[today].fresh,1);
+  F.undoGrade(doc,stock,{today,before:undefined,after:st,retry,k:'know'});
+  assert.equal(F.count(doc),1);
+  extra.progress.skipped=[a.id];
+  assert.deepEqual(F.build(cat,doc,today).queue,[stock,b]);
+  assert.deepEqual(F.parse(F.portable(doc),english).collections,doc.collections);
+  extra.progress.skipped=[];
+  doc.settings.filter='advanced';
+  assert.ok(F.build(cat,doc,today+1).queue.includes(a));
+  F.removeCard(extra,a.id);
+  assert.equal(F.count(doc),0);assert.equal(F.dayStats(doc,today).fresh,1);
+  assert.equal(F.parse(F.portable(doc),english).collections[1].cards.length,1);
+});

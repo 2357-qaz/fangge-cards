@@ -28,6 +28,63 @@
   const newId = prefix => prefix+'-'+(root.crypto?.randomUUID?.() || uid());
   const hasData = doc => !!(count(doc) || doc.skipped.length || doc.collections.length);
   const collection = (doc,id) => doc.collections.find(d=>d.id===id);
+  // Store authored CET-6 cards as a normal v3 collection. This keeps the
+  // bundled dictionary immutable and lets older clients recover the cards.
+  const SUPPLEMENT='d-cet6-personal';
+  const supplement=doc=>doc.collections?.find(d=>d.id===SUPPLEMENT);
+  function personalDeck(doc,create=false) {
+    const saved=supplement(doc);
+    if(saved)return saved;
+    const base='六级 · 我的补充';
+    let name=base,n=1;
+    while(doc.collections.some(d=>d.name===name))name=base+' '+(++n);
+    const deck={id:SUPPLEMENT,name,cards:[],progress:emptyProgress()};
+    if(create)doc.collections.push(deck);
+    return deck;
+  }
+  function cetCatalog(bank,doc) {
+    const deck=supplement(doc);
+    if(!deck?.cards.length)return bank;
+    const cards=deck.cards.map(c=>{
+      const item={...c,deckId:SUPPLEMENT,series:'personal'};
+      // Plain English heads support the vocabulary modes. Rich prompts
+      // and image-only cards still have a normal front/back review.
+      if(!c.frontImage && /^[a-zA-Z][a-zA-Z0-9 '.’–-]{0,119}$/.test(c.front)) {
+        item.w=c.front;item.m=c.back;
+      }
+      return item;
+    });
+    const byWord=new Map(bank.byWord),groups=new Map(bank.groups);
+    for(const c of cards)byWord.set(c.id,c);
+    groups.set(SUPPLEMENT,{id:SUPPLEMENT,name:'我的补充',cards});
+    // Preserve the original order of both sources and let neither starve.
+    const ranked=[];
+    for(let i=0;i<Math.max(cards.length,bank.ranked.length);i++){
+      if(cards[i])ranked.push(cards[i]);
+      if(bank.ranked[i])ranked.push(bank.ranked[i]);
+    }
+    return {byWord,groups,ranked,all:bank.all.concat(cards)};
+  }
+  // Scheduling shares one quota. Card histories and skips are owned by
+  // their source so identical prompts can be edited and graded separately.
+  function cardProgress(db,c) {
+    if(c.deckId!==SUPPLEMENT || !db.collections)return db;
+    const deck=supplement(db);
+    check(deck,'补充卡片已变更，请重新打开');
+    return deck.progress;
+  }
+  function skipped(db) {
+    const extra=supplement(db)?.progress.skipped;
+    return extra?.length?db.skipped.concat(extra):db.skipped;
+  }
+  function dayStats(db,today) {
+    const stats=db.days[today]||emptyDay();
+    const more=supplement(db)?.progress.days[today];
+    if(!more)return stats;
+    const sum={...stats};
+    for(const k of ['fresh','retries',...GRADES])sum[k]+=more[k];
+    return sum;
+  }
   const active = (doc,id) => {
     if (!id) return doc;
     const deck=collection(doc,id);
@@ -181,8 +238,9 @@
     const ranked = all.slice().sort((a, b) => priority(a) - priority(b));
     return { all, ranked, groups, byWord };
   }
-  const get = (db, c) => db.decks[c.deckId]?.[idOf(c)];
-  const count = db => Object.values(db.decks).reduce((sum, d) => sum + Object.keys(d).length, 0);
+  const get = (db, c) => cardProgress(db,c).decks[c.deckId]?.[idOf(c)];
+  const count = db => Object.values(db.decks).reduce((sum, d) => sum + Object.keys(d).length,
+    Object.keys(supplement(db)?.progress.decks[SUPPLEMENT]||{}).length);
   function set(db, c, value) {
     if (value) (db.decks[c.deckId] ||= {})[idOf(c)] = value;
     else if (db.decks[c.deckId]) delete db.decks[c.deckId][idOf(c)];
@@ -285,8 +343,8 @@
     }
   }
   function build(cat, db, today, deckId = null) {
-    const stats = db.days[today] || emptyDay();
-    const box = [], due = [], retry = [], pool = [], skip = new Set(db.skipped);
+    const stats = dayStats(db,today);
+    const box = [], due = [], retry = [], pool = [], skip = new Set(skipped(db));
     const { filter, limit } = db.settings;
     for (const c of deckId ? cat.groups.get(deckId).cards : cat.ranked) {
       if (skip.has(idOf(c))) continue;
@@ -309,6 +367,7 @@
   // Practice sessions never call this function. A hesitant answer shortens a
   // long interval. Only a spaced, confident recall earns an increase.
   function grade(db, c, k, today) {
+    db=cardProgress(db,c);
     check(GRADES.includes(k));
     const prev = get(db, c);
     const retry = !!prev && prev.last === today && prev.pending;
@@ -345,6 +404,7 @@
     return { st, retry, fresh: !prev };
   }
   function undoGrade(db, c, record) {
+    db=cardProgress(db,c);
     const { before, after, today, retry, k } = record;
     check(same(get(db, c), after), '这张卡已在别处更新，不能撤销');
     const d = db.days[today];
@@ -438,7 +498,8 @@
       refresh, update, backup: k => disk?.getItem(k),
       replace: (db, expected) => update(() => clone(db), { replace: true, expected }) };
   }
-  const api = { chapterName,setChapter,removeChapter,moveCards,chapterGroups,addRows,
+  const api = { SUPPLEMENT,supplement,personalDeck,cetCatalog,cardProgress,skipped,dayStats,
+    chapterName,setChapter,removeChapter,moveCards,chapterGroups,addRows,
     PREVIOUS,idOf,deckCatalog,active,collection,cardFields,checkCard,createDeck,addCards,removeCard,deckName,emptyProgress,hasData,day, dateOf, catalog, blank, parse, count, emptyDay, build, grade, get,
     undoGrade, repository, same, total, portable, MODES, KEY, DAILY, SAFETY, LEGACY, GRADES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -41,12 +41,12 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     },cls);
     return b;
   }
-  function transaction() {
-    const expected=db.data.revision,epoch=db.data.epoch,id=selected()?.id;
+  function transaction(creatingDeck=false) {
+    const expected=db.data.revision,epoch=db.data.epoch,id=creatingDeck?'':selected().id;
     return async (change,notice)=>{
-      let next=id;
+      let next=id===F.SUPPLEMENT?'':id;
       await db.update(doc=>{
-        const deck=F.collection(doc,id);
+        const deck=id===F.SUPPLEMENT?F.personalDeck(doc,true):F.collection(doc,id);
         const result=change(doc,deck);
         if(typeof result==='string')next=result;
       },{durable:true,expected,epoch});
@@ -55,7 +55,7 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     };
   }
   function create(initial='') {
-    const save=transaction(), name=input('卡组名',initial,'例如　近代物理');
+    const save=transaction(true), name=input('卡组名',initial,'例如　近代物理');
     name.maxLength=48;
     const submit=action('创建卡组',()=>save(doc=>F.createDeck(doc,name.value).id,'已创建卡组'));
     name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click();};
@@ -75,6 +75,12 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
   }
   function manage() {
     const d=selected(),save=transaction(),name=input('卡组名',d.name);
+    if(d.id===F.SUPPLEMENT){
+      modal('我的补充',button('新建章节',()=>assign(true)),
+        d.chapters?.length && button('整理章节',organize),
+        d.cards.length && button('导出补充卡片 CSV',()=>csv(d)));
+      return;
+    }
     name.maxLength=48;
     modal('管理卡组',label('卡组名',name),
       action('保存名称',()=>save((doc,deck)=>{deck.name=F.deckName(doc,name.value,d.id);},'卡组已更名')),
@@ -91,7 +97,7 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     const file=new Blob(['\uFEFF'+rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=el('a');a.href=URL.createObjectURL(file);a.download=deck.name+'.csv';a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),10000);
-    if(deck.cards.some(c=>c.frontImage||c.backImage))toast('CSV 仅含文字，完整图片请用每日计划中的备份导出');
+    if(deck.cards.some(c=>c.frontImage||c.backImage))toast('CSV 仅含文字，完整图片请到「设置 → 备份与恢复」导出');
   }
   // Use the platform picker on mobile, including in the import preview.
   function destination(deck,value='',mixed=false) {
@@ -221,7 +227,9 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     } finally { URL.revokeObjectURL(url); }
   }
   function edit(card={}) {
-    const save=transaction(),draft={...card},editing=!!card.id;
+    const save=transaction(),draft={...card},editing=!!card.id,deck=selected();
+    const hints=deck.id===F.SUPPLEMENT?{front:'英文单词或短语',back:'中文释义或例句'}:
+      {front:'问题或提示',back:'答案，支持 Markdown 和 $公式$'};
     const source=input('来源',card.source,'选填，如教材第 32 页');source.maxLength=500;
     const sections=[],preview=el('div','entry preview');
     preview.hidden=true;
@@ -229,7 +237,7 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     for(const [key,title] of [['front','正面'],['back','背面']]) {
       const block=el('div','editor-part'),area=el('textarea'),pic=key+'Image';
       area.setAttribute('aria-label',title);
-      Object.assign(area,{rows:3,maxLength:12000,value:draft[key]||'',placeholder:key==='front'?'问题或提示':'答案，支持 Markdown 和 $公式$'});
+      Object.assign(area,{rows:3,maxLength:12000,value:draft[key]||'',placeholder:hints[key]});
       area.oninput=()=>{draft[key]=area.value;};
       const upload=el('input');upload.type='file';upload.accept='image/*';upload.hidden=true;
       const thumb=el('img','thumb');
@@ -251,7 +259,6 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
       block.append(row(el('b','',title),imageBtn),area,thumb,upload);
       sections.push(block);
     }
-    const deck=selected();
     const chapter=destination(deck,card.chapterId);
     const ref=label('来源',source);
     const read=()=>{

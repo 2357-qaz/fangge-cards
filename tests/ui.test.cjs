@@ -201,7 +201,7 @@ test('mode and notebook radios keep one tab stop, selection and focus without gl
 
 test('every route has a single entrance, and the old menu link opens settings',async t=>{
   const {$,w,click,raw}=page(t,{hash:'#menu'});
-  assert.equal($('#featureTitle').textContent,'每日计划');
+  assert.equal($('#featureTitle').textContent,'设置');
   assert.equal($('#tabs [aria-selected=true]').hash,'#plan');
   const before=raw();
   const routes=['home','library','calendar','plan','errors','pairs','skipped','backup'];
@@ -642,4 +642,86 @@ test('an updated deck requires another confirmation and a new duplicate check, w
   await click(button('加入 1 张'));
   assert.equal(state().collections[0].cards.length,8);
   assert.equal(state().collections[0].chapters.at(-1).name,'新章节');
+});
+
+test('CET-6 can add, learn, undo, skip and restore without a second deck or plan',async t=>{
+  const {w,$,click,button,rate,state,raw}=page(t,{hash:'#library'});
+  const before=raw();
+  assert.equal($('#authorTools').hidden,false);
+  assert.equal($('[data-action=manageDeck]').hidden,true);
+  await click('[data-action=newCard]');await click('#panel [data-action=close]');
+  assert.equal(raw(),before);
+  await click('[data-action=newCard]');
+  for(const [label,value] of [['正面','photosynthesis'],['背面','光合作用']]){
+    const field=$('[aria-label='+label+']');
+    field.value=value;field.dispatchEvent(new w.Event('input'));
+  }
+  await click(button('保存卡片'));
+  assert.equal($('#libraryPicker').length,1);
+  assert.equal($('#libraryDeck').textContent,'大学英语六级');
+  assert.equal($('#deckCount').textContent,'0 / 2890');
+  assert.match($('.personal-row .card-line').textContent,/photosynthesis/);
+  await click('.personal-row .chapter-play');
+  assert.equal($('#deckTitle').textContent,'我的补充');
+  await rate('know');
+  assert.equal(F.count(state()),1);
+  await click('#endUndo');assert.equal(F.count(state()),0);
+  await click('#skipBtn');await click('#return');
+  assert.equal(F.skipped(state()).length,1);assert.deepEqual(state().skipped,[]);
+  await click('#skippedBtn');await click('#pageBody .wordline');await click(button('恢复学习'));
+  assert.deepEqual(F.skipped(state()),[]);
+  await click('#tab-home');await click('#start');await rate('know');
+  assert.equal($('#front .word').textContent,'intervention');
+  await click('#study [data-action=home]');await click('#tab-plan');
+  assert.equal(w.document.querySelectorAll('.plan-section .plan-row').length,1);
+  assert.ok($('.plan-section #savePlan'));assert.ok($('.settings-links #apiSettings'));
+  assert.match($('.plan-row select').textContent,/含我的补充/);
+  const cards=F.supplement(state()).cards;
+  await click('.settings-links #backupBtn');await click(button('清空所有学习进度'));await click(button('确认清空'));
+  assert.equal(F.count(state()),0);assert.deepEqual(F.supplement(state()).cards,cards);
+});
+
+test('CET-6 confirms ChatGPT and table previews into searchable chapters and keeps practice ungraded',async t=>{
+  const {w,$,click,button,state,raw,rate}=page(t,{hash:'#library'});
+  const before=raw();
+  await click('[data-action=aiCards]');
+  $('[aria-label="ChatGPT 整理结果"]').value=JSON.stringify({cards:[{front:'orthogonal',back:'正交的',chapter:'数学词汇'}]});
+  await click(button('预览卡片'));assert.equal(raw(),before);
+  await click(button('加入 1 张'));
+  await click('[data-action=importCards]');
+  $('[aria-label=粘贴卡片]').value='正面,背面,来源,章节\nquasiparticle,准粒子,,物理词汇';
+  await click(button('预览导入'));assert.equal(F.supplement(state()).cards.length,1);
+  await click(button('导入 1 张'));
+  assert.equal(w.document.querySelectorAll('.personal-row .chapter-row').length,2);
+  const after=raw();
+  await click('.personal-row .chapter-row .chapter-play');await rate('know');
+  assert.equal(raw(),after);
+  await click('#return');
+  await click('#searchToggle');$('#search').value='物理词汇';$('#search').dispatchEvent(new w.Event('input'));
+  assert.match($('#books').textContent,/quasiparticle/);
+  assert.doesNotMatch($('#books').textContent,/orthogonal/);
+  await click('#books .wordline');await click(button('编辑卡片'));
+  const answer=$('[aria-label=背面]');answer.value='准粒子（物理）';answer.dispatchEvent(new w.Event('input'));
+  await click(button('保存更改'));
+  const last=F.supplement(state()).cards[1];
+  assert.equal(last.id,F.supplement(JSON.parse(after)).cards[1].id);
+  assert.equal(last.back,'准粒子（物理）');
+});
+
+test('CET-6 personal phrases support audio and masked spelling, rich prompts use recall for that card only',async t=>{
+  const seed=F.blank(),d=F.personalDeck(seed,true);
+  F.addCards(d,[{front:'set out',back:'出发。They SET OUT early.'},{front:'请写出公式',back:'$a=b$'},{front:'plane',back:'平面'}]);
+  seed.settings.mode='listen';
+  const {$,click,button,speech,tick,state}=page(t,{hash:'#library',voice:true,seed});
+  await click('.personal-row .chapter-play');
+  assert.deepEqual(speech,['set out']);assert.doesNotMatch($('#front').textContent,/set out/i);
+  await click('#modeBtn');await click(button('拼写'));
+  assert.match($('#front').textContent,/出发/);assert.doesNotMatch($('#card').textContent,/set out/i);
+  $('#spellingInput').value='SET OUT';await click('#spelling button');
+  assert.match($('#answer').textContent,/拼写正确/);
+  await click('[data-rate=know]');await tick();
+  assert.match($('#front').textContent,/请写出公式/);
+  assert.equal($('#spelling').hidden,true);assert.equal(state().settings.mode,'spell');
+  await click('#card');await click('[data-rate=know]');await tick();
+  assert.equal($('#spelling').hidden,false);assert.match($('#front').textContent,/平面/);
 });

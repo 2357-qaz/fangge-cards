@@ -30,7 +30,7 @@ async function material(req){
   for(const image of images) {
     if(typeof image!=='string'||image.length>1400000||!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(image))fail(400);
   }
-  return {notes,images};
+  return {notes,images,vocabulary:data.format==='vocabulary'};
 }
 function gateway(env,request=fetch) {
   const {FANGGE_ORIGIN:origin,FANGGE_ACCESS_TOKEN:token,OPENAI_API_KEY:key,FANGGE_MODEL:model}=env;
@@ -55,7 +55,7 @@ function gateway(env,request=fetch) {
       if(req.method!=='POST')fail(405);
       const given=Buffer.from(req.headers.authorization||'');
       if(given.length!==auth.length || !timingSafeEqual(given,auth))fail(401);
-      const {notes,images}=await material(req);
+      const {notes,images,vocabulary}=await material(req);
       if(Date.now()-windowStart>=60000){windowStart=Date.now();used=0;}
       if(used>=rpm || running>=2)fail(429);
       used++;running++;
@@ -68,7 +68,7 @@ function gateway(env,request=fetch) {
         const response=await request('https://api.openai.com/v1/responses',{
           method:'POST',redirect:'error',signal:stop.signal,
           headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-          body:JSON.stringify({model,store:false,max_output_tokens:8000,instructions:D.instructions,
+          body:JSON.stringify({model,store:false,max_output_tokens:8000,instructions:D.instructionsFor(vocabulary),
             input:[{role:'user',content:input}],text:{format:{type:'json_schema',name:'study_cards',strict:true,schema}}})
         });
         if(!response.ok)fail(response.status===429?429:502);
