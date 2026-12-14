@@ -39,7 +39,9 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     });
     const el = selector => page.locator(selector);
     const press = selector => mobile ? el(selector).tap() : el(selector).click();
+    const settled = () => page.waitForFunction(()=>!document.querySelector('[data-leaving]'));
     const noOverflow = async () => {
+      await settled();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
         [...document.querySelectorAll('button, input, select, a[href^="#"]')].every(b => {
           const r = b.getBoundingClientRect();
@@ -97,11 +99,15 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       const frame=()=>{
         const old=document.querySelector('[data-leaving]');
         const live=document.querySelector('#app > section:not([hidden])');
+        const edge=(node,index)=>node?.getAnimations().at(-1)?.effect.getKeyframes().at(index);
+        const start=edge(live,0),end=edge(old,-1);
         return {
           live:live.id, old:old?.id, inert:old?.inert, wave:!!document.querySelector('.tap-wave'),
           active:document.querySelectorAll('#app > section:not([hidden])').length,
           off:document.querySelectorAll('[data-leaving]').length,
           animated:live.getAnimations().length>0,
+          enter:start?.transform, exit:end?.transform, masked:!!start?.maskImage,
+          width:live.offsetWidth,
           duration:live.getAnimations().at(-1)?.effect.getTiming().duration,
           waveDuration:document.querySelector('.tap-wave')?.getAnimations()[0]?.effect.getTiming().duration
         };
@@ -121,6 +127,13 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     } else {
       assert.ok(sample.samples.every(s=>s.off===1 && s.inert && s.animated));
       assert.equal(sample.samples[2].old,'outgoing');
+      // Previous and next pages slide in tandem in tab order. Child
+      // transitions retain the tap-origin effect checked below.
+      for (const i of [0,1,2,5]) {
+        const {enter,exit,masked,width}=sample.samples[i];
+        const [dx,out]=await page.evaluate(v=>v.map(t=>new DOMMatrix(t).m41),[enter,exit]);
+        assert.ok(!masked && dx*(i===5?-1:1)>=width-1 && dx===-out,'full-width slide');
+      }
       if (sample.supportsWave) {
         assert.deepEqual(sample.samples.map(s=>s.wave),[false,false,false,true,false,false]);
         assert.deepEqual(sample.samples.map(s=>s.duration),[375,375,375,437.5,356.25,375]);
@@ -129,6 +142,20 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     }
     await page.waitForFunction(()=>!document.querySelector('[data-leaving],.tap-wave,#outgoing .page-body > *,#app > section[inert]'));
     if (glass) await el('#start[data-glass-ready]').waitFor();
+    if (glass && mobile) {
+      const center=async tab=>{
+        const r=await el('#tab-'+tab).boundingBox();
+        return [r.x+r.width/2,r.y+r.height/2];
+      };
+      for (const [from,to] of [['home','library'],['library','home']]) {
+        await page.mouse.move(...await center(from));
+        await page.mouse.down();
+        await page.mouse.move(...await center(to),{steps:6});
+        await page.mouse.up();
+        await el('#tab-'+to+'[aria-selected=true]').waitFor();
+        await settled();
+      }
+    }
     await press('.tools [href="#pairs"]');
     await el('.cloze').waitFor();
     await aligned('.alternatives button');
@@ -155,16 +182,44 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     }
     await page.goBack();
     await page.getByRole('heading',{name:'我的卡组',exact:true}).waitFor();
-    await page.waitForFunction(()=>!document.querySelector('[data-leaving]'));
+    await settled();
     assert.equal(await el('#books details[open]').count(),0);
     assert.equal(await el('#deckBar select').count(),1);
     assert.ok(await el('#libraryPicker').evaluate(s=>{
       const rect=s.getBoundingClientRect();
       return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===s;
     }), 'native menu hit target');
-    if(glass) await el('#deckBar[data-glass-ready]').waitFor();
+    assert.ok(await page.evaluate(()=>{
+      const [picker,search,add]=['libraryPicker','searchToggle','newDeck'].map(id=>document.getElementById(id).getBoundingClientRect());
+      return picker.right<=search.left+1 && Math.abs(search.right-add.left)<=1 && search.width>=44 && add.width>=44;
+    }),'the picker leaves two adjacent actions on the right');
+    assert.equal(await el('#books .paper,#books [data-glass-host]').count(),0);
+    if(glass) {
+      await el('#deckBar[data-glass-ready]').waitFor();
+      await el('#seriesMaterial [data-glass-ready]').waitFor();
+      assert.equal(await el('#bookFrame canvas').count(),1);
+    }
+    await press('#newDeck');
+    await el('#panel[open]').waitFor();
+    assert.equal(await el('#panel .close:focus').count(),0);
+    if (glass) {
+      await el('#panelBody .primary[data-glass-ready]').waitFor();
+      // A cross-layer glass bridge used to cut off half the submit
+      // button. Check both ends of its vertical span, not just the DOM.
+      assert.ok(await el('#panelBody .primary').evaluate(b=>{
+        const c=b.querySelector('canvas'),box=c.getBoundingClientRect(),r=b.getBoundingClientRect();
+        const ctx=c.getContext('2d');
+        return [.15,.5,.85].every(y=>{
+          const xPixel=(r.x-box.x+r.width*.25)*c.width/box.width;
+          const yPixel=(r.y-box.y+r.height*y)*c.height/box.height;
+          return ctx.getImageData(xPixel,yPixel,1,1).data[3]>220;
+        });
+      }),'the dialog action is painted at full height');
+    }
+    await press('#panel .close');
     await press('#searchToggle');
     assert.ok(await el('#search').evaluate(node=>node===document.activeElement));
+    await el('#seriesMaterial').waitFor({state:'hidden'});
     if(glass) await page.waitForFunction(()=>[...document.querySelectorAll('[data-glass-drop]')].every(b=>
       Number(b.style.getPropertyValue('--glass-drop-out'))>.96));
     await aligned('#deckBar [data-glass-drop]');
@@ -172,7 +227,11 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await el('#search').fill('intervention');
     assert.match(await el('#books .wordline').first().innerText(),/intervention/);
     assert.equal(await el('#deckBar').getAttribute('data-droplet'),'merged');
-    await press('#searchToggle');
+    assert.ok(await el('#searchToggle').evaluate(toggle=>{
+      toggle.click();
+      const name=document.getElementById('libraryDeck');
+      return name.clientWidth>0 && name.scrollWidth<=name.clientWidth+1;
+    }),'the deck title fits on the first frame after search');
     await el('#books summary').first().waitFor();
     // Reverse in mid-flight and navigate away without leaving a clipped list.
     const motion=await el('#books details').first().evaluate(async details=>{
@@ -187,12 +246,15 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await page.waitForFunction(()=>document.querySelector('#books details').open &&
       !document.querySelector('.series-body').getAnimations().length);
     assert.equal(await el('#books details:first-child .deck:visible').count(),5);
+    if(glass) await el('#seriesMaterial [data-glass-ready]').waitFor();
     await press('#books details:first-child summary');
     await page.waitForFunction(()=>!document.querySelector('#books details').open);
     await el('#books details:last-child summary').press('Enter');
     await page.waitForFunction(()=>document.querySelector('#books details:last-child').open &&
       !document.querySelector('details:last-child .series-body').getAnimations().length);
     assert.equal(await el('#books details:last-child .deck:visible').count(),24);
+    await el('#bookFrame canvas').waitFor({state:'detached'});
+    assert.ok(await el('#seriesMaterial').isVisible());
     await el('#books details:last-child summary').press('Space');
     await page.waitForFunction(()=>!document.querySelector('#books details:last-child').open);
     await noOverflow();

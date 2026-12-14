@@ -218,6 +218,7 @@
       // so the next render can fill it immediately, even on fast taps.
       old=$('outgoing');
       old.querySelector('h1').textContent=$('featureTitle').textContent;
+      old.querySelector('.feature-deck').textContent=$('featureDeck').textContent;
       old.querySelector('.page-body').replaceChildren(...pageBody.childNodes);
     }
     old.inert=true;
@@ -228,24 +229,32 @@
     const across=!from.playing && !to.playing && from.tab!==to.tab;
     const back=(from.playing && !to.playing) || parentTab[from.key]===to.key || from.key==='finish';
     const sign=across ? Math.sign(tabIndex(to.tab)-tabIndex(from.tab)) : 0;
-    const travel=Math.min(Math.max(0,bounds.left-2),46)*sign;
+    // A full viewport on phones, one content column plus gutters on desktop.
+    const travel=Math.min(innerWidth,bounds.width+60)*sign;
     const enter=across ? 'translateX('+travel+'px)' :
       back ? 'translateY(-8px) scale(.98)' : 'translateY(18px) scale(.98)';
-    const exit=across ? 'translateX('+(-travel*.76)+'px)' :
+    const exit=across ? 'translateX('+(-travel)+'px)' :
       back ? 'translateY(18px) scale(.98)' : 'translateY(-8px) scale(.98)';
 
     // A child remembers the tap that opened it. Back closes toward the same
     // point, unless a resize, scrolling or a direct link made it irrelevant.
-    const mask=window.CSS?.supports('mask-clip','no-clip') && !matchMedia('(forced-colors: active)').matches;
+    const mask=!across && window.CSS?.supports('mask-clip','no-clip') && !matchMedia('(forced-colors: active)').matches;
     if (tap && parentTab[to.key]===from.key) to.origin={...tap,width:innerWidth};
     const origin=back && parentTab[from.key]===to.key ? from.origin : to.origin;
     const radial=mask && origin?.width===innerWidth && origin.y<innerHeight &&
       CSS.supports('mask-composite','exclude') && (!back || !window.scrollY);
-    const wipe=mask && across;
 
-    // Only a narrow feathered strip blends text. Keep the edges aligned
-    // to the viewport instead of stretching one page to fit the other.
     function frames(incoming,start,end) {
+      // Both panes travel the same distance, keeping the gutter between
+      // them intact. Fade only at the outer edge of wide layouts.
+      if (across) {
+        const slide=[{transform:start},{transform:end}];
+        if (innerWidth>Math.abs(travel)) {
+          slide[incoming?0:1].opacity=0;
+          slide.splice(1,0,{offset:incoming ? .18 : .82,opacity:1});
+        }
+        return slide;
+      }
       if (radial) {
         const x=origin.x-bounds.left;
         const y=origin.y-bounds.top-(incoming ? window.scrollY : 0);
@@ -260,19 +269,10 @@
         });
         return [edge(back?reach:1,start),edge(back?1:reach,end)];
       }
-      if (wipe) {
-        const edge=(right,transform)=>({
-          transform, maskRepeat:'no-repeat', maskClip:'no-clip',
-          maskImage:'linear-gradient('+(sign>0?'to right':'to left')+','+
-            (incoming?'transparent 43%,black 54%':'black 46%,transparent 57%')+')',
-          maskSize:'280% calc(100% + 100px)', maskPosition:right?'100% 50%':'0% 50%'
-        });
-        return [edge(sign<0,start),edge(sign>0,end)];
-      }
       return [{opacity:incoming?0:1,transform:start},{opacity:incoming?1:0,transform:end}];
     }
     const shared=radial ? {duration:slideMs(back?285:350),easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
-      wipe ? {duration:slideMs(300),easing:'cubic-bezier(.32,.12,.23,1)'} : null;
+      across ? {duration:slideMs(300),easing:'cubic-bezier(.32,.12,.23,1)'} : null;
     const out=old.animate(frames(false,'none',exit),{
       ...(shared || {duration:slideMs(135),easing:'cubic-bezier(.28,.1,.48,1)'}),fill:'forwards'});
     const incoming=to.node.animate(frames(true,enter,'none'),
@@ -330,10 +330,10 @@
   function showRoute(focus = false, tap) {
     features.errors=answerLabel();
     features.skipped=isCustom()?'已跳过的卡片':'已跳过的熟词';
-    $('featureDeck').textContent=['backup','pairs'].includes(route)?'':deckTitle();
     const sub = features[route];
     const target = sub ? 'feature' : route;
     view(target,tap);
+    $('featureDeck').textContent=['backup','pairs'].includes(route)?'':deckTitle();
     const tab = parentTab[route] || route;
     const prev = $('tabs').dataset.selection;
     $('featureTitle').textContent = sub || '';
@@ -567,7 +567,7 @@
     title.addEventListener('click',event=>{
       if(event.defaultPrevented) return;
       event.preventDefault();
-      const opening=!section.open || section.hasAttribute('data-closing');
+      const opening=!section.open || section.dataset.folding==='close';
       remember(opening);
       // Reverse from the height currently on screen, including mid-gesture.
       const start=section.open ? body.getBoundingClientRect().height : 0;
@@ -576,14 +576,14 @@
       motion=null;
       const finish=()=>{
         section.open=opening;
-        section.removeAttribute('data-closing');
+        delete section.dataset.folding;
         body.inert=false;
         motion?.cancel();
         motion=null;
       };
       if(reduce() || !body.animate) return finish();
       section.open=true;
-      section.toggleAttribute('data-closing',!opening);
+      section.dataset.folding=opening?'open':'close';
       body.inert=!opening;
       const end=opening ? body.offsetHeight : 0;
       const distance=Math.abs(end-start);
@@ -603,6 +603,7 @@
     list.classList.toggle('custom',custom && !searching);
     list.classList.toggle('searching',searching);
     $('authorTools').hidden=!custom || searching;
+    $('seriesMaterial').hidden=custom || searching;
     if(searching) {
       updateScope();
       return searchResults(list,q);
@@ -611,8 +612,7 @@
     list.replaceChildren();
     const today = F.day(), dbNow = data(), skip = new Set(dbNow.skipped);
     for (const [series,name] of [['advanced','真题进阶'],['core','真题核心 · 新增'],['original','六级词库']]) {
-      const section=el('details','paper series'),title=el('summary'),body=el('div','series-body');
-      title.dataset.glassHost='';
+      const section=el('details','series'),title=el('summary'),body=el('div','series-body');
       title.append(el('span','series-name',name));
       section.append(title,body);
       disclosure(section,series,title,body);

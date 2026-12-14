@@ -1,4 +1,4 @@
-// Build-time only. Read the four original files from the pinned Git object,
+// Build-time only. Read the five original files from the pinned Git object,
 // including when the upstream checkout has local changes or a newer HEAD.
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -10,7 +10,7 @@ const repo = process.argv[2] || '../liquid-glass';
 const upstream = path => execFileSync('git', ['-C', repo, 'show', revision + ':' + path], {encoding:'utf8'});
 const cache = resolve('node_modules/.cache/liquid-glass', revision);
 mkdirSync(cache, {recursive:true});
-for (const name of ['glass-lens.tsx','glass-layer.tsx','dom-snapshot.ts','engine.ts']) {
+for (const name of ['glass-card.tsx','glass-lens.tsx','glass-layer.tsx','dom-snapshot.ts','engine.ts']) {
   writeFileSync(join(cache, name), upstream('src/components/liquid-glass/' + name));
 }
 
@@ -23,7 +23,7 @@ const licenses = [
 await build({
   entryPoints: ['_glass/controls.jsx'],
   alias: {'liquid-glass': cache},
-  // Only the segmented lens imports this adapter. Keep all four pinned
+  // Only the segmented lens imports this adapter. Keep all five pinned
   // sources intact, including the shader and the shared WebGL engine.
   plugins:[{
     name:'fangge-lens',
