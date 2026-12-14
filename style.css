@@ -731,5 +731,7 @@ dialog[open]::backdrop{animation:fade var(--motion)}
   :is(button,a,summary):active{scale:none!important}
   .series summary::after,.field:has(select)::after{transition:none}
   #deckBar,#deckBar *{transition:none!important;animation:none!important}
+  /* Inherited visibility must update on the same frame as the card face. */
+  #card,#card .face,#card .face *{transition:none!important}
   *,*::backdrop{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-delay:0s!important}
 }
