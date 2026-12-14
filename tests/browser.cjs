@@ -77,6 +77,43 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await aligned('.shortcut');
     await aligned('#tabs a');
     await aligned('#modes button');
+    // Interrupt transitions before a frame can finish. Neither the moving
+    // controls nor leftover cancels may redirect input to a previous page.
+    const sample=await page.evaluate(()=>{
+      const tap=selector=>{
+        const hit=document.querySelector(selector), r=hit.getBoundingClientRect();
+        hit.dispatchEvent(new MouseEvent('click',{detail:1,bubbles:true,cancelable:true,
+          clientX:r.left+r.width/2,clientY:r.top+r.height/2}));
+      };
+      const frame=()=>{
+        const old=document.querySelector('[data-leaving]');
+        const live=document.querySelector('#app > section:not([hidden])');
+        return {
+          live:live.id, old:old?.id, inert:old?.inert, wave:!!document.querySelector('.tap-wave'),
+          active:document.querySelectorAll('#app > section:not([hidden])').length,
+          off:document.querySelectorAll('[data-leaving]').length,
+          animated:live.getAnimations().length>0
+        };
+      };
+      const supportsWave=CSS.supports('mask-clip','no-clip') && CSS.supports('mask-composite','exclude');
+      const samples=[];
+      for(const selector of ['#tab-library','#tab-calendar','#tab-plan','#backupBtn','#tab-plan','#tab-home']) {
+        tap(selector);
+        samples.push(frame());
+      }
+      return {supportsWave,samples};
+    });
+    assert.deepEqual(sample.samples.map(s=>s.live),['library','feature','feature','feature','feature','home']);
+    assert.ok(sample.samples.every(s=>s.active===1));
+    if (variant==='reduce') {
+      assert.ok(sample.samples.every(s=>!s.wave && !s.animated && s.off===0));
+    } else {
+      assert.ok(sample.samples.every(s=>s.off===1 && s.inert && s.animated));
+      assert.equal(sample.samples[2].old,'outgoing');
+      if(sample.supportsWave) assert.deepEqual(sample.samples.map(s=>s.wave),[false,false,false,true,false,false]);
+    }
+    await page.waitForFunction(()=>!document.querySelector('[data-leaving],.tap-wave,#outgoing .page-body > *,#app > section[inert]'));
+    if (glass) await el('#start[data-glass-ready]').waitFor();
     await press('.tools [href="#pairs"]');
     await el('.cloze').waitFor();
     await aligned('.alternatives button');
