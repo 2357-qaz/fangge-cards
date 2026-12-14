@@ -1,0 +1,102 @@
+// Browser round-trip including native file inputs, math fonts and offline WASM.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {zipSync,strToU8}=require('fflate');
+const {zstdCompressSync}=require('node:zlib');
+const file=(name,bytes)=>({name,mimeType:'application/octet-stream',buffer:Buffer.from(bytes)});
+async function fixtures(){
+  const SQL=await require('sql.js')();
+  const db=new SQL.Database();
+  db.run("CREATE TABLE notes(id INTEGER PRIMARY KEY,flds TEXT);");
+  db.run("INSERT INTO notes VALUES (1,?)",['<b>声速</b>\x1fv = fλ\x1fanother']);
+  const bytes=db.export();db.close();
+  const xlsx=zipSync({
+    'xl/sharedStrings.xml':strToU8('<sst><si><t>向量组</t></si><si><t>行向量</t></si></sst>'),
+    'xl/worksheets/sheet1.xml':strToU8('<worksheet><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="inlineStr"><is><t>习题</t></is></c></row></sheetData></worksheet>')
+  });
+  const files=[file('a.xlsx',xlsx),file('a.apkg',zipSync({'collection.anki2':bytes}))];
+  if(zstdCompressSync)files.push(file('b.apkg',zipSync({'collection.anki21b':zstdCompressSync(bytes)})));
+  return files;
+}
+module.exports=async function study(browser,url,blockServer) {
+  const ctx=await browser.newContext({viewport:{width:375,height:720},isMobile:true,hasTouch:true,reducedMotion:'reduce',locale:'zh-CN'});
+  const p=await ctx.newPage(),errors=[];
+  p.on('pageerror',err=>errors.push(err.message));
+  p.on('request',r=>{if(/^https?:/.test(r.url())&&!r.url().startsWith(url))errors.push(r.url());});
+  p.setDefaultTimeout(8500);
+  const tap=sel=>p.locator(sel).first().tap();
+  const btn=name=>p.getByRole('button',{name,exact:true}).tap();
+  const state=()=>p.evaluate(()=>JSON.parse(localStorage.getItem(window.Fangge.KEY)));
+  const panel=()=>p.locator('#panelTitle').innerText();
+  const close=()=>tap('#panel .close');
+  const waitClosed=()=>p.locator('#panel').waitFor({state:'hidden'});
+  const saved=async()=>{await waitClosed();return (await state()).collections[0];};
+  try{
+    await p.goto(url+'#library');
+    await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
+    await tap('#newDeck');await p.locator('[aria-label=卡组名]').fill('物理');await btn('创建卡组');
+    assert.equal((await saved()).cards.length,0);
+    await tap('[data-action=newCard]');
+    await p.locator('[aria-label=正面]').fill('**速度** $v$');
+    await p.locator('[aria-label=背面]').fill('$$v=\\frac{dx}{dt}$$');
+    await p.locator('[aria-label=来源]').fill('第一章');
+    await p.locator('.editor-part input[type=file]').last().setInputFiles({name:'图.png',mimeType:'image/png',buffer:fs.readFileSync('icon-192.png')});
+    await p.locator('.thumb:visible').waitFor();
+    await btn('预览');
+    assert.equal(await p.locator('.preview .katex').count(),2);
+    assert.equal(await p.locator('.preview strong').innerText(),'速度');
+    assert.ok(await p.locator('.preview img').evaluate(n=>n.src.startsWith('data:image/jpeg;base64,')));
+    await btn('保存卡片');
+    const orig=await saved();assert.equal(orig.cards.length,1);
+    await tap('#tab-home');await tap('#start');assert.equal(await p.locator('#answer').textContent(),'');
+    await tap('#card');await p.locator('#answer img').waitFor();
+    await tap('[data-rate=wrong]');await p.locator('#round').getByText('错题二刷').waitFor();
+    await tap('#card');await tap('[data-rate=know]');await p.locator('#finish:not([hidden])').waitFor();
+    await tap('#return');await tap('#tab-library');
+    const graded=await saved();assert.equal(graded.progress.decks[orig.id][orig.cards[0].id].seen,2);
+    await tap('.card-line');await btn('编辑卡片');await p.locator('[aria-label=正面]').fill('瞬时速度');
+    await btn('保存更改');
+    const after=await saved();
+    assert.equal(after.cards[0].id,orig.cards[0].id);
+    assert.deepEqual(after.progress,graded.progress);
+    await tap('[data-action=importCards]');
+    await p.locator('[aria-label=粘贴卡片]').fill('能量 :: E\n能量 :: E\n无背面 :: ');
+    await btn('预览导入');assert.equal(await panel(),'导入预览');
+    assert.match(await p.locator('#panelBody').textContent(),/1 张，重复 1 张，无效 1 张/);
+    await btn('返回');assert.deepEqual((await state()).collections[0],after);
+    await btn('预览导入');await btn('导入 1 张');assert.equal((await saved()).cards.length,2);
+    if (browser.browserType().name()==='chromium') await ctx.setOffline(true);
+    else blockServer(true);
+    assert.ok((await p.reload()).fromServiceWorker());
+    for(const f of await fixtures()) {
+      await tap('[data-action=importCards]');
+      await p.locator('#panelBody input[type=file]').setInputFiles(f);
+      await btn('预览导入');
+      await p.waitForFunction(()=>document.getElementById('panelTitle').textContent==='导入预览'||document.querySelector('#panel #toast:not([hidden])'));
+      assert.equal(await panel(),'导入预览',await p.locator('#toast').textContent());
+      if(f.name==='b.apkg'){
+        assert.match(await p.locator('#panelBody').innerText(),/重复 1 张/);
+        await close();
+      }else{
+        await btn('导入 1 张');await waitClosed();
+      }
+    }
+    const imported=await saved();
+    assert.equal(imported.cards.length,4);
+    assert.deepEqual(imported.cards.slice(2).map(c=>[c.front,c.back,c.source]),[['向量组','行向量','习题'],['声速','v = fλ','']]);
+    await tap('#newDeck');await tap('.deck-option');await waitClosed();
+    await tap('#tab-home');await tap('#modes button:last-of-type');await p.locator('#modes[data-selection=reverse]').waitFor();
+    await tap('#start');assert.ok(await p.locator('#front .katex').count());
+    assert.equal(await p.locator('#answer').textContent(),'');
+    await tap('#card');assert.match(await p.locator('#answer').textContent(),/何时有解/);
+    await tap('#study .back');await tap('#homeDeck');await tap('.deck-option');
+    await waitClosed();assert.equal(await p.locator('#scope').textContent(),'大学英语六级');
+    assert.equal(await p.locator('#modes button').count(),4);
+    assert.deepEqual((await state()).decks,{});
+    assert.deepEqual(errors,[]);
+    console.log('PASS',browser.browserType().name(),'author, grade, update, offline XLSX/Anki imports, deck isolation');
+  } catch(error) {
+    console.error('Deck UI',await panel(),await p.locator('#toast').textContent(),errors);
+    throw error;
+  } finally {blockServer(false);await ctx.close();}
+};

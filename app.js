@@ -1,9 +1,13 @@
 (() => {
   'use strict';
-  const F = window.Fangge, cat = F.catalog(FANGGE_BANK);
+  const F=window.Fangge, english=F.catalog(FANGGE_BANK), idOf=F.idOf;
+  const content=window.FanggeContent;
+  const deckModes=[['read','正向回忆'],['reverse','反向回忆']];
   const $ = id => document.getElementById(id);
   const actions = {};
   const names = {read:'英译中', reverse:'中译英', listen:'听音', spell:'拼写'};
+  const generalLabels={skipped:'已跳过',wrong:'没想起',fuzzy:'模糊',know:'记得'};
+  const gradeLabel=k=>(isCustom()?generalLabels:labels)[k];
   const filters = {all:'全部词库 · 进阶优先', advanced:'只学进阶词', core:'只学真题核心词', original:'只学原六级词库'};
   const labels = {skipped:'已跳过', wrong:'不认识', fuzzy:'眼熟', know:'认识'};
   const modes = Object.entries(names);
@@ -21,8 +25,35 @@
     $('warning').hidden = !msg;
     $('warning').querySelector('span').textContent = msg;
   }
-  const db = F.repository(cat, disk, navigator.locks, warning);
-  const data = () => db.data;
+  const db = F.repository(english, disk, navigator.locks, warning);
+  const selectionKey='fangge-active-deck';
+  let activeId='',cat=english;
+  const selected=()=>F.collection(db.data,activeId);
+  const deckTitle=()=>selected()?.name || '大学英语六级';
+  const isCustom=()=>!!activeId;
+  const units=()=>isCustom()?' 张':' 词';
+  const availableModes=()=>isCustom()?deckModes:modes;
+  const data=()=>F.active(db.data,activeId);
+  const frontText=c=>c.front??c.w;
+  const backText=c=>c.back??c.m;
+  const answerLabel=()=>isCustom()?'错题本':'错词本';
+  function selectDeck(id) {
+    const deck=F.collection(db.data,id);
+    activeId=deck?.id || '';
+    cat=deck ? F.deckCatalog(deck) : english;
+    try { disk?.setItem(selectionKey,activeId); } catch {}
+  }
+  let remembered;
+  try { remembered=disk?.getItem(selectionKey); } catch {}
+  selectDeck(remembered);
+  async function updateActive(fn) {
+    const id=activeId;
+    try {
+      await db.update(doc=>fn(F.active(doc,id),doc));
+    } finally {
+      if (id && id===activeId) selectDeck(id);
+    }
+  }
   const state = c => F.get(data(),c);
   const byName = name => cat.byWord.get(name);
   const el = (tag, cls, text) => {
@@ -61,6 +92,7 @@
     toastHandle = setTimeout(() => { t.hidden = true; }, 3000);
   }
   function modal(title,...items) {
+    $('toast').hidden=true;
     $('panelTitle').textContent = title;
     body.replaceChildren(...items.filter(Boolean));
     if (!panel.open) panel.showModal();
@@ -110,6 +142,9 @@
     box.setAttribute('aria-label',label);
     box.dataset.glassHost = '';
     const previous=box.querySelector('[aria-checked=true]');
+    if(box.querySelectorAll('button').length!==options.length) {
+      box.querySelectorAll('button').forEach(b=>b.remove());
+    }
     const buttons = Array.from(box.querySelectorAll('button'));
     options.forEach(([key,title],i) => {
       if (!buttons[i]) {
@@ -293,6 +328,9 @@
     pageBody.replaceChildren(...items.filter(Boolean));
   }
   function showRoute(focus = false, tap) {
+    features.errors=answerLabel();
+    features.skipped=isCustom()?'已跳过的卡片':'已跳过的熟词';
+    $('featureDeck').textContent=['backup','pairs'].includes(route)?'':deckTitle();
     const sub = features[route];
     const target = sub ? 'feature' : route;
     view(target,tap);
@@ -303,7 +341,7 @@
     for (const parent of ['home','library']) {
       $('tab-'+parent).setAttribute('aria-controls',sub && tab===parent ? 'feature' : parent);
     }
-    document.title = route === 'home' ? '方格记忆卡' : (sub || '词库') + ' · 方格记忆卡';
+    document.title = route === 'home' ? '方格记忆卡' : (sub || '卡组') + ' · 方格记忆卡';
     for (const a of tabs) {
       const active = a.hash === '#'+tab;
       a.tabIndex = active ? 0 : -1;
@@ -352,7 +390,11 @@
   });
   const renderFeature = {};
   function refresh() {
-    try { return db.refresh(); }
+    try {
+      const changed=db.refresh();
+      if (changed) selectDeck(activeId);
+      return changed;
+    }
     catch (err) { warning(err.message || '无法刷新本机进度'); return false; }
   }
   function wordList(container, words, onPick, empty = '暂无单词') {
@@ -363,10 +405,17 @@
       for (const c of words.slice(offset, offset+40)) {
         const st = state(c);
         const b = button('', () => onPick(c), 'wordline');
-        const info = el('span');
-        info.append(el('b','',c.w),el('small','',c.m));
+        const info = el(c.id?'div':'span');
+        if (c.id) {
+          const line=el('div','card-question');
+          const snippet=c.front.split('\n')[0];
+          if(snippet && snippet.length<=300) line.append(content.side({front:snippet},'front'));
+          else line.textContent=snippet || '图片卡';
+          info.append(line,el('small','',c.source || (c.frontImage || c.backImage?'含配图':'')));
+          info.className='card-line';
+        } else info.append(el('b','',c.w),el('small','',c.m));
         b.append(info);
-        if (data().skipped.includes(c.w)) b.append(el('span','badge','已跳过'));
+        if (data().skipped.includes(idOf(c))) b.append(el('span','badge','已跳过'));
         else if (st?.misses) b.append(el('span',st.lapse ? 'badge hot':'badge','错 '+st.misses+' 次'));
         container.append(b);
       }
@@ -381,13 +430,20 @@
   function filtered(words,q) {
     q = q.trim().toLowerCase();
     if (!q) return words;
-    const matches = words.filter(c => c.w.toLowerCase().includes(q) || c.m.toLowerCase().includes(q));
-    const order = c => c.w.toLowerCase() === q ? 0 : c.w.toLowerCase().startsWith(q) ? 1 : 2;
+    const matches = words.filter(c => [frontText(c),backText(c),c.source].some(v=>v?.toLowerCase().includes(q)));
+    const order = c => frontText(c).toLowerCase() === q ? 0 : frontText(c).toLowerCase().startsWith(q) ? 1 : 2;
     return matches.sort((a,b)=>order(a)-order(b));
   }
   const expanded = new Set(['advanced']);
   function books() {
     const list = $('books'), q = $('search').value.trim();
+    const custom=isCustom();
+    list.classList.toggle('custom',custom);
+    $('authorTools').hidden=!custom;
+    $('libraryDeck').textContent=deckTitle();
+    $('search').placeholder=custom?'搜索正面、背面或来源':'搜索单词或释义';
+    $('search').setAttribute('aria-label',$('search').placeholder);
+    if(custom) return wordList(list,filtered(cat.all,q),c=>entry(c),q?'没有匹配的卡片':'还没有卡片');
     if (q) return wordList(list,filtered(cat.all,q), c => entry(c), '没有找到匹配的单词');
     list.replaceChildren();
     const today = F.day(), dbNow = data(), skip = new Set(dbNow.skipped);
@@ -404,7 +460,7 @@
         if (deck.cards[0].series !== series) continue;
         const plan = F.build(cat, dbNow, today, deck.id);
         const studied = deck.cards.filter(c=>state(c)).length;
-        const active = deck.cards.filter(c=>!skip.has(c.w));
+        const active = deck.cards.filter(c=>!skip.has(idOf(c)));
         n += deck.cards.length;
         seen += studied;
         const line = button('', () => fromDeck(deck.id), 'deck');
@@ -432,19 +488,24 @@
     const day=F.dateOf(renderedDay);
     $('ledgerDate').dateTime=day.toISOString().slice(0,10);
     $('ledgerDate').textContent = dateText(renderedDay)+' · 周'+'日一二三四五六'[day.getUTCDay()];
-    $('scope').textContent = {all:'进阶优先',advanced:'真题进阶',core:'真题核心',original:'六级词库'}[s.settings.filter];
+    const custom=isCustom();
+    $('scope').textContent=deckTitle();
+    $('errorsLabel').textContent=answerLabel();
+    $('deckDrill').hidden=!custom;
+    $('deckDrill').disabled=custom && s.skipped.length===cat.all.length;
+    $('pairsLink').hidden=custom;
     $('pairCount').textContent = pairs.length+' 组';
     $('subtitle').textContent = '已学 '+F.count(s)+' / '+cat.all.length;
     $('skippedBtnLabel').textContent = '已跳过 '+s.skipped.length;
-    $('missCount').textContent = cat.all.filter(c=>state(c)?.misses && !s.skipped.includes(c.w)).length;
+    $('missCount').textContent = cat.all.filter(c=>state(c)?.misses && !s.skipped.includes(idOf(c))).length;
     const meta = (label,a,b) => {
       const span = el('span','metric');
       span.append(el('span','',label),el('b','',a));
       if (b !== undefined) span.append(el('span','goal','/ '+b));
       return span;
     };
-    const total=Math.max(target,stats.fresh);
-    $('summary').replaceChildren(meta('新词',stats.fresh,total),meta('待复习',p.dueCount));
+    const total=custom?Math.max(stats.fresh,Math.min(target,p.left+stats.fresh)):Math.max(target,stats.fresh);
+    $('summary').replaceChildren(meta(custom?'新卡':'新词',stats.fresh,total),meta('待复习',p.dueCount));
     // Each square is one word. After a very long session keep the count exact
     // and cap the drawing at five rows, including on narrow screens.
     const grid=$('dailyGrid'), num=Math.min(total,100);
@@ -452,32 +513,35 @@
     grid.replaceChildren(...Array.from({length:num},(_,i)=>el('i',i<filled?'filled':'')));
     grid.hidden = !num;
     const detail=[];
-    if (p.wrongCount>10) detail.push('待复习错词 '+p.wrongCount+'，本轮 10');
+    if (p.wrongCount>10) detail.push('待复习'+(custom?'错题 ':'错词 ')+p.wrongCount+'，本轮 10');
     if (p.retry.length) detail.push('待二刷 '+p.retry.length);
-    if (!p.queue.length && !p.left && stats.fresh < target) detail.push('当前范围已无新词');
+    if (!custom && !p.queue.length && !p.left && stats.fresh < target) detail.push('当前范围已无新词');
     $('detail').textContent=detail.join(' · ');
     $('detail').hidden=!detail.length;
-    choices(modes,s.settings.mode,changeMode,$('modes'));
+    choices(availableModes(),s.settings.mode,changeMode,$('modes'));
     $('startLabel').textContent = p.queue.length ? (done?'继续学习':'开始学习') : '暂无任务';
-    $('start').disabled = !p.queue.length;
+    const empty=custom && !cat.all.length;
+    $('modes').hidden=empty;
+    if(empty) $('startLabel').textContent='添加卡片';
+    $('start').disabled = !p.queue.length && !empty;
     $('extra').hidden = p.queue.length>0 || !p.left;
-    if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+' 词';
+    if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+units();
     $('start').hidden = !$('extra').hidden;
     $('homeTitle').textContent = !p.queue.length && done ? '今日已完成' : '今日任务';
-    $('scope').hidden = !p.queue.length && done>0;
+    $('homeDeck').setAttribute('aria-label','切换卡组，当前'+deckTitle());
   }
   async function changeMode(k) {
     if (busy) return;
     if (k===data().settings.mode && (!session || k===session.mode)) return close();
     if (k==='listen' && !canSpeak()) { toast('此浏览器不支持朗读，请选择其他模式');return; }
-    await db.update(d=>{d.settings.mode=k;});
+    await updateActive(d=>{d.settings.mode=k;});
     close();
     if (session && !$('study').hidden) {
       session.mode = k;
       draw();
     } else renderHome();
   }
-  actions.mode = () => modal('学习方式', choices(modes,session.mode,changeMode));
+  actions.mode = () => modal('学习方式', choices(availableModes(),session.mode,changeMode));
   renderFeature.plan = () => {
     const version=routeVersion;
     const s = data().settings;
@@ -487,7 +551,7 @@
     for (const [key,name] of Object.entries(filters)) filter.add(new Option(name,key,false,s.filter===key));
     const save = button('保存计划', async()=>{
       if (!limit.value || !limit.checkValidity()) return toast('请输入 0 到 100 的整数');
-      await db.update(d=>{
+      await updateActive(d=>{
         d.settings.limit=Number(limit.value);
         d.settings.filter=filter.value;
         if (d.days[F.day()]) d.days[F.day()].extra=0;
@@ -501,12 +565,12 @@
     backup.href='#backup';
     backup.id='backupBtn';
     const reset=data().days[F.day()]?.extra;
-    fillPage(formLabel('每日新词',limit),formLabel('新词范围',filter),
-      note('填 0 只复习。所有词库的到期词都会保留。'),
+    fillPage(formLabel(isCustom()?'每日新卡':'每日新词',limit),!isCustom() && formLabel('新词范围',filter),
+      note(isCustom()?'填 0 只复习本组到期卡片。':'填 0 只复习。六级各组到期词都会保留。'),
       reset && note('保存将取消今天剩余的追加名额。'),save,backup);
   };
   actions.extra = async()=>{
-    await db.update(d=>{
+    await updateActive(d=>{
       const today=F.day(), p=F.build(cat,d,today);
       if (!p.queue.length && p.left) {
         const s=d.days[today] ||= F.emptyDay();
@@ -516,7 +580,7 @@
     renderHome(); actions.start();
   };
 
-  // Learning sessions store word references. Debounced callbacks belong to
+  // Learning sessions store a snapshot of the cards. Debounced callbacks belong to
   // one session and are cancelled whenever that session changes.
   let session = null, busy = false, flipped = false, timer, lastAction, gesture;
   const current = () => session?.queue[session.pos];
@@ -535,25 +599,36 @@
     invalidate();close();
     const s=data();
     sessionOrigin=route;
-    const backLabel=features[route] || (route==='library'?'词库':'今日');
+    const backLabel=features[route] || (route==='library'?'卡组':'今日');
     $('studyReturnLabel').textContent='‹ '+backLabel;
     $('returnLabel').textContent='返回'+backLabel;
     session = { queue:queue.slice(), title, practice, mode:s.settings.mode,
-      epoch:s.epoch, day:F.day(), pos:0, round:1, ratings:[], first:[], missed:[], skipped:0,
-      retried:0, corrected:0, seen:new Map(queue.map(c=>[c.w,state(c)])) };
+      deck:activeId,epoch:db.data.epoch, day:F.day(), pos:0, round:1, ratings:[], first:[], missed:[], skipped:0,
+      retried:0, corrected:0, seen:new Map(queue.map(c=>[idOf(c),state(c)])) };
+    for(const b of document.querySelectorAll('#ratings [data-rate]')) {
+      b.querySelector('.grade-name').textContent=gradeLabel(b.dataset.rate);
+    }
+    $('toast').hidden=true;
     lastAction=null;view('study');draw();
   }
   actions.start = () => {
     refresh();
+    if(isCustom() && !cat.all.length) return actions.newCard();
     const p = F.build(cat,data(),F.day());
     if (!p.queue.length) return renderHome();
     begin(p.queue,'今日任务');
+  };
+  actions.drill=()=>{
+    refresh();
+    const skip=new Set(data().skipped);
+    if(!selected())return renderHome();
+    begin(shuffle(cat.all.filter(c=>!skip.has(idOf(c)))),deckTitle(),true);
   };
   function fromDeck(id) {
     refresh();
     const d=cat.groups.get(id), p=F.build(cat,data(),F.day(),id);
     if (p.queue.length) begin(p.queue,d.name);
-    else begin(d.cards.filter(c=>!data().skipped.includes(c.w)),d.name,true);
+    else begin(d.cards.filter(c=>!data().skipped.includes(idOf(c))),d.name,true);
   }
   function progress(root,queue,ratings,pos=-1) {
     const small = innerWidth < 380;
@@ -572,7 +647,7 @@
       const k = ratings[i], c=queue[i];
       const b = button('',()=>entry(c, null, true), 'sq '+(k || (i===pos?'current':'')));
       b.disabled = !k;
-      b.setAttribute('aria-label', k ? c.w+' · '+labels[k] : '第 '+(i+1)+' 张');
+      b.setAttribute('aria-label', k ? (frontText(c)||'配图')+' · '+gradeLabel(k) : '第 '+(i+1)+' 张');
       if (i===pos) b.setAttribute('aria-current','step');
       root.append(b);
     }
@@ -602,6 +677,13 @@
   }
   function answerContent(box,c,spelling) {
     box.replaceChildren();
+    if (c.id) {
+      const key=session?.mode==='reverse' && box===$('answer')?'front':'back';
+      if (box!==$('answer')) box.append(content.side(c,'front'),el('hr'));
+      box.append(content.side(c,key));
+      if(c.source) box.append(el('small','citation',c.source));
+      return;
+    }
     if (spelling) {
       const ok=spelling.toLowerCase()===c.w.toLowerCase();
       box.append(el('div','feedback'+(ok?' good':''),ok?'拼写正确':'你的拼写 · '+spelling));
@@ -623,24 +705,30 @@
     // Never render the next gloss behind a rotating face. Populate it only
     // when this exact card is deliberately revealed.
     card.className='reset';back.replaceChildren();back.setAttribute('aria-hidden','true');
+    face.scrollTop=back.scrollTop=0;
     face.replaceChildren();face.setAttribute('aria-hidden','false');
     card.setAttribute('aria-pressed','false');
     $('stamp').replaceChildren();
     flipped=false;busy=false;controls(true);
-    $('deckTitle').textContent=s.title;
+    $('deckTitle').textContent=isCustom()?deckTitle():s.title;
+    $('holder').classList.toggle('general',isCustom());
+    $('study').querySelector('[data-action=speak]').hidden=isCustom();
+    $('skipText').textContent=isCustom()?'跳过卡片':'跳过熟词';
     const pending = state(c)?.pending && state(c)?.last===F.day() && !s.practice;
-    $('round').textContent=s.round===2 || pending ? '错词二刷' : s.practice ? '自由练习' : '首轮';
+    $('round').textContent=s.round===2 || pending ? (isCustom()?'错题二刷':'错词二刷') : s.practice ? '自由练习' : '首轮';
     $('remaining').textContent='剩余 '+(s.queue.length-s.pos)+' / '+s.queue.length;
     $('undo').disabled=!lastAction;
-    $('modeBtnLabel').textContent=names[s.mode];
-    $('modeBtn').setAttribute('aria-label','切换学习方式，当前'+names[s.mode]);
+    $('modeBtnLabel').textContent=availableModes().find(([k])=>k===s.mode)[1];
+    $('modeBtn').setAttribute('aria-label','切换学习方式，当前'+$('modeBtnLabel').textContent);
     $('modeBtn').setAttribute('aria-haspopup','dialog');
     $('skipBtn').hidden=s.practice;
     $('spellingInput').value='';
     $('spelling').hidden=s.mode!=='spell';
     $('spellingInput').disabled=false;
     $('spelling').querySelector('button').disabled=false;
-    if (s.mode==='read') {
+    if (c.id) {
+      face.append(content.side(c,s.mode==='reverse'?'back':'front'));
+    } else if (s.mode==='read') {
       const word=el('div','word'+(c.w.length>12?' long':''),c.w);word.lang='en';face.append(word);
     } else if (s.mode==='listen') {
       const icon=el('div','listen');
@@ -651,7 +739,7 @@
     } else face.append(el('div','meaning',meaningPrompt(c)));
     const hint=s.mode==='spell'?'查看答案':'轻点翻面';
     face.append(el('div','flip-tip',hint));
-    card.setAttribute('aria-label',face.textContent);
+    card.setAttribute('aria-label',c.id?(s.mode==='reverse'?c.back:c.front)+'，轻点翻面':face.textContent);
     void card.offsetWidth;
     card.classList.remove('reset');
     reveal(face,10);
@@ -666,7 +754,7 @@
     if (show) answerContent(back,c,session.mode==='spell'?$('spellingInput').value.trim():'');
     front.setAttribute('aria-hidden',String(show));back.setAttribute('aria-hidden',String(!show));
     card.setAttribute('aria-pressed',String(show));
-    card.setAttribute('aria-label',(show?back:front).textContent);
+    card.setAttribute('aria-label',c.id ? ((show!== (session.mode==='reverse')?c.back:c.front)||'配图') : (show?back:front).textContent);
     card.classList.toggle('flipped',show);
     controls(!show || busy);
     if (session.mode==='spell') {
@@ -687,7 +775,8 @@
     know:'<circle pathLength="100" cx="28" cy="28" r="20"/>'
   };
   function guard(d,s,c) {
-    if (d.epoch!==s.epoch || !F.same(F.get(d,c),s.seen.get(c.w)) || d.skipped.includes(c.w))
+    if(c.id) F.checkCard(selected(),c);
+    if (db.data.epoch!==s.epoch || activeId!==s.deck || !F.same(F.get(d,c),s.seen.get(idOf(c))) || d.skipped.includes(idOf(c)))
       throw new Error('这张卡已在其他页面更新，进度已同步');
   }
   async function rate(k, swipe = false) {
@@ -695,19 +784,19 @@
     const s=session, c=current(), today=F.day();
     if (!s.practice && s.day!==today) { leave();toast('已跨天，今日任务已更新');return; }
     busy=true;controls(true);$('undo').disabled=true;
-    const record={ c, k, today, before:s.seen.get(c.w), session:snapshot(s) };
+    const record={ c, k, today, before:s.seen.get(idOf(c)), session:snapshot(s) };
     const wasFront=!flipped;
     if(wasFront)turn(true);
     try {
       if (!s.practice) {
-        await db.update(d=>{
+        await updateActive(d=>{
           guard(d,s,c);
-          if (!record.before && s.title==='今日任务' && !F.build(cat,d,today).fresh.includes(c))
-            throw new Error('今日新词计划已更新');
+          if (!record.before && s.title==='今日任务' && !F.build(cat,d,today).fresh.some(item=>idOf(item)===idOf(c)))
+            throw new Error('今日计划已更新');
           const r=F.grade(d,c,k,today);
           record.after=r.st;record.retry=r.retry;
         });
-        s.seen.set(c.w,record.after);
+        s.seen.set(idOf(c),record.after);
       }
     } catch(err) { busy=false;leave();toast(err.message);return; }
     if (session!==s) return;
@@ -744,12 +833,13 @@
     busy=true;const rec=lastAction;
     try {
       if (!rec.session.practice) {
-        await db.update(d=>{
-          if (d.epoch!==rec.session.epoch) throw new Error('存档已更新，无法撤销');
+        await updateActive(d=>{
+          if (db.data.epoch!==rec.session.epoch || rec.session.deck!==activeId) throw new Error('存档已更新，无法撤销');
+          if(rec.c.id) F.checkCard(selected(),rec.c);
           if (rec.skip) {
-            if (!d.skipped.includes(rec.c.w) || !F.same(F.get(d,rec.c),rec.session.seen.get(rec.c.w)))
+            if (!d.skipped.includes(idOf(rec.c)) || !F.same(F.get(d,rec.c),rec.session.seen.get(idOf(rec.c))))
               throw new Error('这张卡已在别处更新，不能撤销');
-            d.skipped=d.skipped.filter(w=>w!==rec.c.w);
+            d.skipped=d.skipped.filter(w=>w!==idOf(rec.c));
           }
           else F.undoGrade(d,rec.c,rec);
         });
@@ -764,7 +854,7 @@
     const s=session,c=current();
     busy=true;
     try {
-      await db.update(d=>{guard(d,s,c);d.skipped.push(c.w);});
+      await updateActive(d=>{guard(d,s,c);d.skipped.push(idOf(c));});
       lastAction={skip:true,c,session:snapshot(s)};
       s.ratings[s.pos]='skipped';s.skipped++;
       toast('已跳过');advance();
@@ -774,20 +864,20 @@
     const s=session;
     invalidate();view('finish');
     const n=s.first.length, weak=s.first.filter(x=>x.k!=='know');
-    $('finishTitle').textContent=s.title+' · '+n+' 词';
+    $('finishTitle').textContent=(isCustom()?deckTitle():s.title)+' · '+n+units();
     $('finishSub').textContent=[s.practice?'自由练习':'',
-      s.retried?'二刷记住 '+s.corrected+' / '+s.retried:'',s.skipped?'跳过 '+s.skipped+' 词':''].filter(Boolean).join(' · ');
+      s.retried?'二刷记住 '+s.corrected+' / '+s.retried:'',s.skipped?'跳过 '+s.skipped+units():''].filter(Boolean).join(' · ');
     $('finishSub').hidden=!$('finishSub').textContent;
     $('results').replaceChildren(...F.GRADES.map(k=>{
-      const a=el('div');a.append(el('b',k==='wrong'?'red':'',s.first.filter(x=>x.k===k).length),el('small','',labels[k]));return a;
+      const a=el('div');a.append(el('b',k==='wrong'?'red':'',s.first.filter(x=>x.k===k).length),el('small','',gradeLabel(k)));return a;
     }));
     progress($('reviewGrid'),s.first.map(x=>x.c),s.first.map(x=>x.k));
     const p=F.build(cat,data(),F.day());
     const next=forecast()[0];
-    $('dueLine').textContent=n ? (s.practice?'':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+' 词':'今日计划已完成')+' · 明日待复习 '+next+' 词') : '可在「已跳过的熟词」中恢复';
+    $('dueLine').textContent=n ? (s.practice?'':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+units():'今日计划已完成')+' · 明日待复习 '+next+units()) : '可在「已跳过」中恢复';
     $('dueLine').hidden=!$('dueLine').textContent;
     $('retry').hidden=!weak.length || weak.length===n;
-    $('retryLabel').textContent='只练红灰格 · '+weak.length+' 词';
+    $('retryLabel').textContent='只练红灰格 · '+weak.length+units();
     document.querySelector('[data-action="again"]').hidden=!n;
     $('endUndo').hidden=!lastAction;
     $('return').focus({preventScroll:true});
@@ -803,48 +893,49 @@
   // Word details stay contextual so the current card, search or filter survives.
   function entry(c,back,reviewOnly=false) {
     if (busy) return;
-    const st=state(c), skipped=data().skipped.includes(c.w);
+    const st=state(c), skipped=data().skipped.includes(idOf(c));
     const box=el('div','entry');
     answerContent(box,c);
     const stats=st ? note('共评 '+st.seen+' 次 · 答错 '+st.misses+' 次'+
       (st.lastMiss?' · 最近错于 '+dateText(st.lastMiss):'')+
       (skipped?' · 已跳过':st.due<=F.day()?' · 待复习':' · '+dateText(st.due)+' 复习')) : note(skipped?'已跳过':'未学习');
-    const audio=button('听发音',()=>speak(c));
-    const other=reviewOnly ? null : button(skipped?'恢复学习':'跳过熟词',async()=>{
-      await db.update(d=>{
-        d.skipped=d.skipped.filter(w=>w!==c.w);
-        if (!skipped) d.skipped.push(c.w);
+    const audio=c.id ? (reviewOnly?null:button('编辑卡片',()=>workshop.edit(c))) : button('听发音',()=>speak(c));
+    const other=reviewOnly ? null : button(skipped?'恢复学习':c.id?'跳过卡片':'跳过熟词',async()=>{
+      await updateActive(d=>{
+        if(c.id) F.checkCard(selected(),c);
+        d.skipped=d.skipped.filter(w=>w!==idOf(c));
+        if (!skipped) d.skipped.push(idOf(c));
       });
       renderHome();if (back) back(); else {close(); if(route==='library')books();}
     });
-    modal('词卡回看',box,stats,other?row(audio,other):audio,
-      !reviewOnly && !skipped && button('单词加练',()=>begin([c],'单词加练',true),'primary'),
+    modal(c.id?'卡片详情':'词卡回看',box,stats,other?row(audio,other):audio,
+      !reviewOnly && !skipped && button(c.id?'单卡加练':'单词加练',()=>begin([c],c.id?'单卡加练':'单词加练',true),'primary'),
       reviewOnly && back && button('返回列表',back,'link'));
   }
   function notebook(type='active',query='',tabs=el('div','choices')) {
     const skip=new Set(data().skipped);
-    const errors=cat.all.filter(c=>state(c)?.misses && !skip.has(c.w)).sort((a,b)=>state(b).lastMiss-state(a).lastMiss || state(b).misses-state(a).misses);
+    const errors=cat.all.filter(c=>state(c)?.misses && !skip.has(idOf(c))).sort((a,b)=>state(b).lastMiss-state(a).lastMiss || state(b).misses-state(a).misses);
     const active=errors.filter(c=>state(c).lapse);
     const words=type==='skip'?data().skipped.map(byName):type==='active'?active:errors;
-    const list=el('div'),search=el('input'),go=button('',()=>begin(matches,'错词加练',true),'primary');
-    search.type='search';search.placeholder='搜索单词或释义';search.setAttribute('aria-label',search.placeholder);search.value=query;
+    const list=el('div'),search=el('input'),go=button('',()=>begin(matches,isCustom()?'错题加练':'错词加练',true),'primary');
+    search.type='search';search.placeholder=isCustom()?'搜索卡片':'搜索单词或释义';search.setAttribute('aria-label',search.placeholder);search.value=query;
     let matches;
     const drawList=()=>{
       matches=filtered(words,search.value);
-      wordList(list,matches,c=>entry(c,()=>{close();notebook(type,search.value);}),search.value?'没有匹配的词':type==='skip'?'还没有跳过的熟词':type==='active'?'当前没有未掌握的错词':'暂时没有错词记录');
+      wordList(list,matches,c=>entry(c,()=>{close();notebook(type,search.value);}),search.value?'没有匹配项':type==='skip'?'暂无跳过记录':type==='active'?'暂无待巩固内容':'暂无错误记录');
       go.hidden=!matches.length;
-      go.querySelector('span').textContent='加练 '+matches.length+' 词';
+      go.querySelector('span').textContent='加练 '+matches.length+units();
     };
     search.addEventListener('input',drawList);
     drawList();
     const keepFocus = tabs.contains(document.activeElement);
     fillPage(
-      type!=='skip' && choices([['active','待巩固 '+active.length],['all','全部错词 '+errors.length]],type,k=>notebook(k,search.value,tabs),tabs,'错词筛选'),
+      type!=='skip' && choices([['active','待巩固 '+active.length],['all',(isCustom()?'全部错题 ':'全部错词 ')+errors.length]],type,k=>notebook(k,search.value,tabs),tabs,isCustom()?'错题筛选':'错词筛选'),
       (words.length || query) && fieldFor(search),type!=='skip' && go,list);
     if (keepFocus) tabs.querySelector('[aria-checked=true]').focus({preventScroll:true});
   }
   renderFeature.errors=()=>{
-    const active=cat.all.some(c=>state(c)?.lapse && !data().skipped.includes(c.w));
+    const active=cat.all.some(c=>state(c)?.lapse && !data().skipped.includes(idOf(c)));
     notebook(active?'active':'all');
   };
   renderFeature.skipped=()=>notebook('skip');
@@ -857,9 +948,9 @@
     return out;
   }
   // One question per pair. This optional drill does not grade a scheduled card.
-  const pairs=cat.all.filter(c=>c.pair && c.w<c.pair);
+  const pairs=english.all.filter(c=>c.pair && c.w<c.pair);
   function startPairs(){
-    drill(shuffle(pairs.map(c=>Math.random()<.5?c:byName(c.pair))));
+    drill(shuffle(pairs.map(c=>Math.random()<.5?c:english.byWord.get(c.pair))));
   }
   renderFeature.pairs=startPairs;
   function drill(words) {
@@ -905,7 +996,7 @@
     const days=Array(7).fill(0), skip=new Set(data().skipped), today=F.day();
     for (const c of cat.all) {
       const st=state(c);
-      if (!st || skip.has(c.w)) continue;
+      if (!st || skip.has(idOf(c))) continue;
       const diff=st.due-today;
       if (diff>=1 && diff<=7) days[diff-1]++;
     }
@@ -928,11 +1019,13 @@
       const b=button(j,()=>calendar(day,'day'),(n?'has ':'')+(day===F.day()?'today':''));
       b.append(el('b','',n||''));
       b.setAttribute('aria-pressed',String(day===selected));
-      b.setAttribute('aria-label',dateText(day)+' 已学 '+n+' 词');
+      b.setAttribute('aria-label',dateText(day)+' 已学 '+n+units());
       grid.append(b);
     }
     const d=data().days[selected]||F.emptyDay(), done=F.total(d);
-    const detail=note(dateText(selected)+' · '+(done?'新词 '+d.fresh+'，复习 '+(done-d.fresh)+'，首次认识 '+Math.round(d.know*100/done)+'%':'暂无正式学习记录'));
+    const summary=done ? (isCustom()?'新卡 ':'新词 ')+d.fresh+'，复习 '+(done-d.fresh)+
+      (isCustom()?'，首次记得 ':'，首次认识 ')+Math.round(d.know*100/done)+'%' : '暂无正式学习记录';
+    const detail=note(dateText(selected)+' · '+summary);
     detail.setAttribute('role','status');
     const graph=el('div','forecast');
     const days=forecast(),max=Math.max(1,...days);
@@ -949,7 +1042,7 @@
   }
   renderFeature.calendar=()=>calendar();
   function hasProgress() {
-    return db.invalid || !!F.count(data()) || !!data().skipped.length;
+    return db.invalid || F.hasData(db.data);
   }
   function download() {
     if (!hasProgress()) return toast('暂无学习进度可导出');
@@ -960,53 +1053,64 @@
     document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),12000);
   }
+  function describe(doc) {
+    const cards=doc.collections.reduce((n,d)=>n+d.cards.length,0);
+    return '六级已学 '+F.count(doc)+' 词，自建 '+doc.collections.length+' 组共 '+cards+' 张';
+  }
   function preview(dbNext,verb,rev) {
     const reset=verb==='清空';
     const confirm=button('确认'+verb,async()=>{
       confirm.disabled=true;
       try {
         await db.replace(dbNext,rev);
-        warning('');close();renderHome();if (route==='backup' && !session) renderFeature.backup();
+        warning('');close();selectDeck(activeId);$('search').value='';renderHome();if (route==='backup' && !session) renderFeature.backup();
         toast('已'+verb+'，可在备份中查看历史记录');
       } finally { confirm.disabled=false; }
     },'outline danger');
-    modal(verb+'进度',note('本机已学 '+F.count(data())+' 词 · '+(reset?'将清空学习记录、熟词和计划':'将恢复 '+F.count(dbNext)+' 词，已跳过 '+dbNext.skipped.length+' 词')),
-      note('此操作会替换本机进度。保留一份操作前快照，下次替换时可能更新。建议先导出。'),
-      hasProgress() && button('先导出本机进度',download),row(button('取消',close),confirm));
+    modal(verb+'进度',note('本机 · '+describe(db.data)),
+      reset ? note('将重置所有卡组的进度、已跳过记录和每日计划，保留卡片与图片。') : note('恢复后 · '+describe(dbNext)),
+      note('将替换本机存档。仅保留一份替换前快照，建议先导出。'),
+      hasProgress() && button('先导出本机备份',download),row(button('取消',close),confirm));
   }
-  function prepareImport(raw,rev) {
-    const parsed=F.parse(raw,cat);
-    preview(parsed,'恢复',rev);
+  function readBackup(raw,legacy=false) {
+    const parsed=F.parse(raw,english,{legacy});
+    if (legacy || JSON.parse(raw).version<3) parsed.collections=db.data.collections;
+    return parsed;
+  }
+  function clearProgress() {
+    const next=F.blank();
+    next.collections=db.data.collections.map(deck=>({...deck,progress:F.emptyProgress()}));
+    preview(next,'清空',db.data.revision);
   }
   let importRev, importRoute;
   $('file').addEventListener('change',safe(async e=>{
     const f=e.target.files[0];e.target.value='';
     if(!f)return;
-    if(f.size>5*1024*1024)return toast('文件超过 5 MB，请检查是否为进度文件');
+    if(f.size>16*1024*1024)return toast('文件超过 16 MB，请检查是否为进度文件');
     const text=await f.text();
-    if (route==='backup' && importRoute===routeVersion && !session) prepareImport(text,importRev);
+    if (route==='backup' && importRoute===routeVersion && !session) preview(readBackup(text),'恢复',importRev);
   }));
   renderFeature.backup=()=>{
     const home=!session;
-    const items=[note('进度只保存在当前浏览器，换设备前请导出。'),
-      hasProgress() ? button(db.invalid?'导出原始记录':'导出进度',download,'primary') : note('暂无学习进度可导出')];
+    const items=[note('卡片、配图和进度只保存在当前浏览器，换设备前请导出。'),
+      hasProgress() ? button(db.invalid?'导出原始记录':'导出完整备份',download,'primary') : note('暂无学习进度可导出')];
     if (home && !db.temporary) {
-      items.push(button('导入进度',()=>{ importRev=data().revision;importRoute=routeVersion;$('file').click(); }));
+      items.push(button('导入备份',()=>{ importRev=db.data.revision;importRoute=routeVersion;$('file').click(); }));
       const backups=[];
-      for(const [key,name] of [[F.DAILY,'上个学习日'],[F.SAFETY,'上次替换前'],[F.LEGACY,'旧版原始进度']]) {
+      for(const [key,name] of [[F.DAILY,'上个学习日'],[F.SAFETY,'上次替换前'],[F.PREVIOUS,'升级前六级进度'],[F.LEGACY,'旧版原始进度']]) {
         try {
           const raw=db.backup(key);
           if(!raw)continue;
-          const prev=F.parse(raw,cat,{legacy:key===F.LEGACY});
-          const b=button('',()=>preview(prev,'恢复',data().revision),'backup');
+          const prev=readBackup(raw,key===F.LEGACY),rev=db.data.revision;
+          const b=button('',()=>preview(prev,'恢复',rev),'backup');
           const info=el('span','',name);
-          info.append(el('small','',F.count(prev)+' 词'+(prev.updated?' · '+new Date(prev.updated).toLocaleDateString('zh-CN'):'')));
+          info.append(el('small','',describe(prev)+(prev.updated?' · '+new Date(prev.updated).toLocaleDateString('zh-CN'):'')));
           b.append(info,el('span','red','预览'));backups.push(b);
         } catch { /* A damaged snapshot must not block exporting valid progress. */ }
       }
       if (backups.length) items.push(el('h3','','本机快照'),...backups);
       items.push(backups.length && note('清除浏览器数据也会删除快照。'),
-        hasProgress() && button('清空当前进度',()=>preview(F.blank(),'清空',data().revision),'link'));
+        hasProgress() && button('清空所有学习进度',clearProgress,'link'));
     }
     if(home)fillPage(...items);else modal('备份与恢复',...items);
   };
@@ -1035,12 +1139,15 @@
     gesture=null;
     if (!session || panel.open || e.touches.length!==1) return;
     const t=e.touches[0], edge=t.clientX<=24;
-    if (edge || (!busy && e.target.closest('#card'))) gesture={x:t.clientX,y:t.clientY,edge};
+    const scroll=e.target.closest('.rich .katex-display') || e.target.closest('.rich p,.rich table,.rich pre');
+    if(!edge && scroll && scroll.scrollWidth>scroll.clientWidth+1)return;
+    const face=e.target.closest('.general .face');
+    if (edge || (!busy && e.target.closest('#card'))) gesture={x:t.clientX,y:t.clientY,edge,scroll:face && face.scrollHeight>face.clientHeight+1};
   },{passive:true});
   document.addEventListener('touchmove',e=>{
     if (!gesture || e.touches.length!==1) {gesture=null;return;}
     const dx=e.touches[0].clientX-gesture.x,dy=e.touches[0].clientY-gesture.y;
-    if (!gesture.edge && (Math.abs(dx)>Math.abs(dy) || dy>0) && e.cancelable) e.preventDefault();
+    if (!gesture.edge && (Math.abs(dx)>Math.abs(dy) || (!gesture.scroll && dy>0)) && e.cancelable) e.preventDefault();
   },{passive:false});
   document.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
   document.addEventListener('touchend',safe(async e=>{
@@ -1053,19 +1160,24 @@
     }
     if (busy || !current() || (!flipped && session.mode==='spell'))return;
     const verdict=Math.abs(dx)>Math.abs(dy)*1.15 && Math.abs(dx)>=44 ? (dx<0?'wrong':'know') :
-      dy>=62 && dy>Math.abs(dx)*1.15?'fuzzy':null;
+      !g.scroll && dy>=62 && dy>Math.abs(dx)*1.15?'fuzzy':null;
     if (verdict) {
       if(e.cancelable)e.preventDefault();
       await rate(verdict,true);
     }
   }),{passive:false});
   function sync() {
-    const changed=refresh(), today=F.day();
-    if (session && !session.practice && !busy && current() && (session.day!==today || session.epoch!==data().epoch)) {
+    const oldId=activeId,changed=refresh(), today=F.day();
+    if(changed && !session && oldId!==activeId) {
+      close();navigate('library');return;
+    }
+    const sessionChanged=session && (session.deck!==activeId || session.epoch!==db.data.epoch);
+    if (session && !busy && (sessionChanged || (!session.practice && current() && session.day!==today))) {
       leave();toast('日期或存档已更新，请继续学习');
     } else if (!session && (changed || renderedDay!==today)) {
       renderHome();
       if (route==='library') books();
+      else if (changed && ['backup','skipped','errors','calendar'].includes(route)) renderFeature[route]();
     }
   }
   window.addEventListener('storage',e=>{ if(e.key===F.KEY || e.key===null)sync(); });
@@ -1074,7 +1186,22 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync();else stopSound();});
   setInterval(()=>{if(!document.hidden && F.day()!==renderedDay)sync();},30000);
   window.addEventListener('beforeunload',e=>{
-    if (db.temporary && data().revision) {e.preventDefault();e.returnValue='';}
+    if (db.temporary && db.data.revision) {e.preventDefault();e.returnValue='';}
+  });
+  const workshop=window.createWorkshop({
+    db,selected,el,row,button,fieldFor,modal,toast,safe,panel,
+    activate(id) {
+      close();
+      if(activeId!==id) $('search').value='';
+      selectDeck(id);
+      renderHome();
+      if(route==='library') books();
+      else if(route!=='home') showRoute();
+    }
+  });
+  Object.assign(actions,{
+    switchDeck:workshop.picker,newDeck:workshop.create,newCard:()=>workshop.edit(),
+    manageDeck:workshop.manage,importCards:workshop.importCards
   });
   if (route !== 'home' && route !== 'library') renderHome();
   showRoute();

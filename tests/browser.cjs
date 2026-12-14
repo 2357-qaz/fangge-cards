@@ -5,14 +5,14 @@ const fs=require('node:fs');
 const path=require('node:path');
 const http=require('node:http');
 const {chromium,webkit}=require('playwright');
-const types={'.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webmanifest':'application/manifest+json'};
+const types={'.wasm':'application/wasm','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webmanifest':'application/manifest+json'};
 let unavailable = false;
 const server=http.createServer((req,res)=>{
   if (unavailable) { res.writeHead(503); return res.end(); }
   const file=new URL(req.url,'http://localhost').pathname.match(/^\/fangge-cards\/([\w.-]*)$/)?.[1] ?? 'invalid';
   const name=file||'index.html', mime=types[path.extname(name)];
   if(!mime || !fs.existsSync(name)){res.writeHead(404);return res.end()}
-  res.writeHead(200,{'Content-Type':mime+';charset=utf-8','Cache-Control':'no-cache'});
+  res.writeHead(200,{'Content-Type':mime+(mime==='application/wasm'?'':';charset=utf-8'),'Cache-Control':'no-cache'});
   res.end(fs.readFileSync(name));
 });
 
@@ -83,7 +83,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       const sizes=await el(selector).evaluateAll(items=>items.map(b=>[b.offsetWidth,b.offsetHeight]));
       assert.ok(sizes.length>=2 && sizes.every(([w,h])=>Math.abs(w-sizes[0][0])<=1 && h===sizes[0][1]),selector);
     };
-    await aligned('.shortcut');
+    await aligned('.shortcut:not([hidden])');
     await aligned('#tabs a');
     await aligned('#modes button');
     // Interrupt transitions before a frame can finish. Neither the moving
@@ -138,7 +138,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await noOverflow();
     await press('#pageBody > .primary');
     await el('.alternatives button:enabled').first().waitFor();
-    for (const [hash, title] of [['plan','每日计划'],['library','我的词库'],['calendar','学习日历']]) {
+    for (const [hash, title] of [['plan','每日计划'],['library','我的卡组'],['calendar','学习日历']]) {
       await press('.main-nav a[href="#'+hash+'"]');
       await page.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.equal(await el('dialog[open]').count(),0);
@@ -154,7 +154,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       await noOverflow();
     }
     await page.goBack();
-    await page.getByRole('heading',{name:'我的词库',exact:true}).waitFor();
+    await page.getByRole('heading',{name:'我的卡组',exact:true}).waitFor();
     await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
     await el('#modes[data-selection=reverse]').waitFor();
@@ -252,6 +252,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       await new Promise(done => server.listen(0, '127.0.0.1', done));
       url = 'http://127.0.0.1:' + server.address().port + '/fangge-cards/';
     }
+    await require('./study.cjs')(browser,url,flag=>{unavailable=flag;});
     for (const options of [[390,844,'light','glass'], [1280,900,'dark','glass'],
                             [320,568,'dark','no-webgl'], [375,667,'light','reduce']]) {
       await exercise(browser, url, ...options);
