@@ -39,7 +39,7 @@
   const button = (text, fn, cls = 'outline') => {
     const b = el('button', cls, text);
     b.type = 'button';
-    if (cls === 'primary') {
+    if (b.matches('.primary, .outline, .quiet, .link')) {
       b.dataset.glassHost = '';
       b.replaceChildren(el('span','',text));
     }
@@ -54,12 +54,14 @@
     (panel.open ? panel : document.body).append(t);
     t.textContent = text;
     t.hidden = false;
+    reveal(t);
     toastHandle = setTimeout(() => { t.hidden = true; }, 3000);
   }
   function modal(title,...items) {
     $('panelTitle').textContent = title;
     body.replaceChildren(...items.filter(Boolean));
     if (!panel.open) panel.showModal();
+    else reveal(body);
     panel.scrollTop = 0;
   }
   function close() { if (panel.open) panel.close(); }
@@ -69,12 +71,42 @@
     const r = panel.getBoundingClientRect();
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close();
   });
+  // Move the native highlight even if the optional glass engine is unavailable.
+  function highlight(item, selected) {
+    const mark = item.querySelector('[data-glass-highlight]');
+    if (!selected) mark?.remove();
+    else if (!mark) {
+      const span=el('span');
+      span.dataset.glassHighlight='';
+      span.setAttribute('aria-hidden','true');
+      item.prepend(span);
+    }
+  }
+  function moveFallback(box, previous) {
+    if (!previous || reduce() || box.querySelector(':scope > canvas')) return;
+    const mark=box.querySelector('[data-glass-highlight]');
+    if (!mark?.animate || previous===mark.parentElement) return;
+    const x=previous.offsetLeft-mark.parentElement.offsetLeft;
+    if (x) mark.animate([{transform:'translateX('+x+'px)'},{transform:'none'}],
+      {duration:240,easing:'cubic-bezier(.23,1,.32,1)'});
+  }
+  function keySelect(event, items) {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+    const i=items.indexOf(event.target), n=items.length;
+    const next={ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1,Home:0,End:n-1}[event.key];
+    if (i<0 || next===undefined) return;
+    event.preventDefault();
+    const b=items[(next+n)%n];
+    b.click();
+    b.focus({preventScroll:true});
+  }
   // Keep the same radio group while the selection moves. GlassLens reads
   // the selected highlight, and the native controls work without the bundle.
   function choices(options, current, fn, box = el('div','choices'), label = '学习方式') {
     box.setAttribute('role','radiogroup');
     box.setAttribute('aria-label',label);
     box.dataset.glassHost = '';
+    const previous=box.querySelector('[aria-checked=true]');
     const buttons = Array.from(box.querySelectorAll('button'));
     options.forEach(([key,title],i) => {
       if (!buttons[i]) {
@@ -89,53 +121,58 @@
       b.onclick = safe(() => fn(key));
       b.tabIndex = selected ? 0 : -1;
       b.setAttribute('aria-checked',String(selected));
-      const highlight = b.querySelector('[data-glass-highlight]');
-      if (!selected) highlight?.remove();
-      else if (!highlight) {
-        const mark = el('span');
-        mark.dataset.glassHighlight = '';
-        mark.setAttribute('aria-hidden','true');
-        b.prepend(mark);
-      }
+      highlight(b,selected);
     });
-    box.onkeydown = e => {
-      if (e.altKey || e.ctrlKey || e.metaKey || e.isComposing) return;
-      const i = buttons.indexOf(e.target), n = buttons.length;
-      const next = {ArrowLeft:i-1,ArrowUp:i-1,ArrowRight:i+1,ArrowDown:i+1,Home:0,End:n-1}[e.key];
-      if (i < 0 || next === undefined) return;
-      e.preventDefault();
-      const b = buttons[(next+n)%n];
-      b.focus({preventScroll:true});
-      b.click();
-    };
+    box.onkeydown = e => keySelect(e, buttons);
     box.dataset.selection = current;
+    moveFallback(box,previous);
     return box;
   }
-  const formLabel = (title, field) => {
-    const l = el('label','',title);
-    l.append(field); return l;
-  };
+  function fieldFor(input) {
+    const field=el('span','field');
+    field.dataset.glassHost='';
+    field.append(input);
+    return field;
+  }
+  function formLabel(title, input) {
+    const label=el('label','',title);
+    label.append(fieldFor(input));
+    return label;
+  }
   const features = {
-    errors: ['回看与巩固', '错词本', '筛出还没掌握的词，或翻看全部错词。'],
-    skipped: ['词库管理', '已跳过的熟词', '跳过的词不会进入新词或复习任务。'],
-    calendar: ['学习记录', '学习日历', '回看每天学了多少，也为接下来七天留出复习时间。'],
-    pairs: ['专项练习', '易混词填空', '在句子里分清形近词。不计入每日进度。'],
-    plan: ['学习设置', '每日计划', '调节每日新词节奏，不漏掉已经到期的复习。'],
-    backup: ['本机数据', '备份与恢复', '学习进度留在当前浏览器，换设备前记得导出。']
+    errors:'错词本', skipped:'已跳过的熟词', calendar:'学习日历',
+    pairs:'易混词填空', plan:'每日计划', backup:'备份与恢复'
   };
-  const routes = new Set(['home','library','menu',...Object.keys(features)]);
+  const routes = new Set(['home','library',...Object.keys(features)]);
   const routeOf = () => {
     const key = location.hash.slice(1);
+    if (key==='menu') return 'plan'; // Preserve old bookmarks.
     return routes.has(key) ? key : 'home';
   };
+  const tabs = [...$('tabs').querySelectorAll('a')];
+  $('tabs').onkeydown = e => {
+    if (e.key===' ') {e.preventDefault();e.target.click();}
+    else keySelect(e,tabs);
+  };
+  const parentTab = {skipped:'library', errors:'home', pairs:'home', backup:'plan'};
+  // Use the kit's swap timing without delaying route, focus or card updates.
+  function reveal(node, offset=0) {
+    if (reduce() || !node.animate) return;
+    const style=getComputedStyle(node);
+    const duration=parseFloat(style.getPropertyValue('--glass-swap-time'))*1000 || 250;
+    const easing=style.getPropertyValue('--glass-swap-ease').trim() || 'cubic-bezier(.23,1,.32,1)';
+    node.animate([{opacity:.35,translate:offset+'px '+(offset?0:8)+'px'},
+      {opacity:1,translate:'0px 0px'}],{duration,easing});
+  }
   let route = routeOf(), routeVersion = 0, sessionOrigin = 'home', pendingRoute = null;
   const pageBody = $('pageBody');
   function view(target) {
     const playing = target === 'study' || target === 'finish';
-    for (const id of ['home','library','menu','feature','study','finish']) $(id).hidden = id !== target;
+    for (const id of ['home','library','feature','study','finish']) $(id).hidden = id !== target;
     $('shell').hidden = playing;
     $('app').classList.toggle('playing', playing);
     window.scrollTo(0,0);
+    if (playing) reveal($(target));
   }
   function fillPage(...items) {
     pageBody.replaceChildren(...items.filter(Boolean));
@@ -144,20 +181,31 @@
     const sub = features[route];
     const target = sub ? 'feature' : route;
     view(target);
-    $('featureTitle').textContent = sub?.[1] || '';
-    $('featureIntro').textContent = sub?.[2] || '';
-    $('featureLabel').textContent = sub?.[0] || '';
-    document.title = route === 'home' ? '方格记忆卡' : (sub?.[1] || (route === 'library' ? '词库' : '菜单')) + ' · 方格记忆卡';
-    const tab = route === 'skipped' ? 'library' : sub && route !== 'pairs' ? 'menu' : route;
-    for (const a of $('shell').querySelectorAll('nav a')) {
-      if (a.hash === '#'+tab) a.setAttribute('aria-current', a.hash === '#'+route ? 'page' : 'true');
-      else a.removeAttribute('aria-current');
+    const tab = parentTab[route] || route;
+    const prev = $('tabs').dataset.selection;
+    $('featureTitle').textContent = sub || '';
+    $('feature').setAttribute('aria-labelledby','tab-'+tab);
+    for (const parent of ['home','library']) {
+      $('tab-'+parent).setAttribute('aria-controls',sub && tab===parent ? 'feature' : parent);
     }
+    document.title = route === 'home' ? '方格记忆卡' : (sub || '词库') + ' · 方格记忆卡';
+    for (const a of tabs) {
+      const active = a.hash === '#'+tab;
+      a.tabIndex = active ? 0 : -1;
+      a.setAttribute('aria-selected',String(active));
+      if (active) a.setAttribute('aria-current', route===tab ? 'page' : 'true');
+      else a.removeAttribute('aria-current');
+      highlight(a,active);
+    }
+    $('tabs').dataset.selection = tab;
+    if (prev!==tab) moveFallback($('tabs'),$('tab-'+prev));
     pageBody.replaceChildren();
     if (route === 'home') renderHome();
     if (route === 'library') { renderHome(); books(); }
     if (sub) renderFeature[route]();
     if (focus) $(target+'Title').focus({preventScroll:true});
+    const index=key=>tabs.findIndex(a=>a.hash==='#'+key);
+    reveal($(target),prev ? 14*Math.sign(index(tab)-index(prev)) : 0);
   }
   function navigate(key, fromHistory = false) {
     if (busy && !timer) {
@@ -185,10 +233,10 @@
   document.addEventListener('click',e=>{
     const a=e.target.closest('a[href^="#"]');
     if (!a || !routes.has(a.hash.slice(1)) || e.button!==0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    e.preventDefault();navigate(a.hash.slice(1));
+    e.preventDefault();
+    if (a.hash.slice(1)!==route) navigate(a.hash.slice(1));
   });
   const renderFeature = {};
-  for (const key of Object.keys(features)) actions[key]=()=>navigate(key);
   function refresh() {
     try { return db.refresh(); }
     catch (err) { warning(err.message || '无法刷新本机进度'); return false; }
@@ -265,36 +313,48 @@
     renderedDay = F.day();
     const s = data();
     const p = F.build(cat,s,renderedDay);
-    const {fresh,stats,target} = p;
+    const {stats,target} = p;
     const done = F.total(stats);
-    $('ledgerDate').textContent = dateText(renderedDay);
-    $('subtitle').textContent = '六级词汇 · 已学 '+F.count(s)+' / '+cat.all.length;
+    const day=F.dateOf(renderedDay);
+    $('ledgerDate').dateTime=day.toISOString().slice(0,10);
+    $('ledgerDate').textContent = dateText(renderedDay)+' · 周'+'日一二三四五六'[day.getUTCDay()];
+    $('scope').textContent = {all:'进阶优先',advanced:'真题进阶',core:'真题核心',original:'六级词库'}[s.settings.filter];
+    $('pairCount').textContent = pairs.length+' 组';
+    $('subtitle').textContent = '已学 '+F.count(s)+' / '+cat.all.length;
     $('skippedBtnLabel').textContent = '已跳过 '+s.skipped.length;
     $('missCount').textContent = cat.all.filter(c=>state(c)?.misses && !s.skipped.includes(c.w)).length;
     const meta = (label,a,b) => {
-      const span = el('span','',label+' ');
-      span.append(el('b',a?'red':'',a));
-      if (b !== undefined) span.append(' / '+b);
+      const span = el('span','metric');
+      span.append(el('span','',label),el('b','',a));
+      if (b !== undefined) span.append(el('span','goal','/ '+b));
       return span;
     };
-    $('summary').replaceChildren(meta('新词',stats.fresh,Math.max(target,stats.fresh)),meta('待复习',p.dueCount));
-    const num = Math.min(Math.max(target,stats.fresh),30);
-    $('dailyGrid').replaceChildren(...Array.from({length:num},(_,i)=>el('i',i<Math.floor(num*stats.fresh/Math.max(1,target))?'filled':'')));
-    $('dailyGrid').hidden = !num;
-    const detail = [dateText(renderedDay), s.settings.filter==='all'?'进阶优先':filters[s.settings.filter]];
-    if (p.wrongCount>10) detail.push('错词 '+p.wrongCount+'，本轮 10');
-    else if (p.retry.length) detail.push('待二刷 '+p.retry.length);
-    else if (done) detail.push('今日已学 '+done);
-    $('detail').textContent = detail.join(' · ');
+    const total=Math.max(target,stats.fresh);
+    $('summary').replaceChildren(meta('新词',stats.fresh,total),meta('待复习',p.dueCount));
+    // Each square is one word. After a very long session keep the count exact
+    // and cap the drawing at five rows, including on narrow screens.
+    const grid=$('dailyGrid'), num=Math.min(total,100);
+    const filled=Math.floor(num*stats.fresh/Math.max(1,total));
+    grid.replaceChildren(...Array.from({length:num},(_,i)=>el('i',i<filled?'filled':'')));
+    grid.hidden = !num;
+    const detail=[];
+    if (p.wrongCount>10) detail.push('待复习错词 '+p.wrongCount+'，本轮 10');
+    if (p.retry.length) detail.push('待二刷 '+p.retry.length);
+    if (!p.queue.length && !p.left && stats.fresh < target) detail.push('当前范围已无新词');
+    $('detail').textContent=detail.join(' · ');
+    $('detail').hidden=!detail.length;
     choices(modes,s.settings.mode,changeMode,$('modes'));
-    $('startLabel').textContent = p.queue.length ? (done?'继续学习':'开始学习') : done ? '今日已完成' : '暂无任务';
+    $('startLabel').textContent = p.queue.length ? (done?'继续学习':'开始学习') : '暂无任务';
     $('start').disabled = !p.queue.length;
     $('extra').hidden = p.queue.length>0 || !p.left;
     if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+' 词';
-    if (!p.queue.length && !p.left && stats.fresh < target) $('detail').textContent = '当前范围没有新词，可在计划中调整';
+    $('start').hidden = !$('extra').hidden;
+    $('homeTitle').textContent = !p.queue.length && done ? '今日已完成' : '今日任务';
+    $('scope').hidden = !p.queue.length && done>0;
   }
   async function changeMode(k) {
     if (busy) return;
+    if (k===data().settings.mode && (!session || k===session.mode)) return close();
     if (k==='listen' && !canSpeak()) { toast('此浏览器不支持朗读，请选择其他模式');return; }
     await db.update(d=>{d.settings.mode=k;});
     close();
@@ -303,7 +363,7 @@
       draw();
     } else renderHome();
   }
-  actions.mode = () => modal('练习方式', choices(modes,session.mode,changeMode),note('切换后从当前单词继续，已完成的评分不变。'));
+  actions.mode = () => modal('学习方式', choices(modes,session.mode,changeMode));
   renderFeature.plan = () => {
     const version=routeVersion;
     const s = data().settings;
@@ -322,9 +382,14 @@
       if (routeVersion===version) navigate('home');
       toast('每日计划已保存');
     },'primary');
-    fillPage(formLabel('每天的新词数',limit),formLabel('新词范围',filter),
-      note('每天按本地零点换日。设为 0 可只复习。筛选仅影响新词，所有词组的到期复习都会保留。'),
-      note('按组学习也计入今日进度。保存后按新目标重算，取消今天尚未使用的追加名额。'),save);
+    const backup=el('a','outline','备份与恢复');
+    backup.dataset.glassHost='';
+    backup.href='#backup';
+    backup.id='backupBtn';
+    const reset=data().days[F.day()]?.extra;
+    fillPage(formLabel('每日新词',limit),formLabel('新词范围',filter),
+      note('填 0 只复习。所有词库的到期词都会保留。'),
+      reset && note('保存将取消今天剩余的追加名额。'),save,backup);
   };
   actions.extra = async()=>{
     await db.update(d=>{
@@ -356,9 +421,9 @@
     invalidate();close();
     const s=data();
     sessionOrigin=route;
-    const backLabel=features[route]?.[1] || (route==='library'?'词库':'首页');
+    const backLabel=features[route] || (route==='library'?'词库':'今日');
     $('studyReturnLabel').textContent='‹ '+backLabel;
-    $('return').textContent='返回'+backLabel;
+    $('returnLabel').textContent='返回'+backLabel;
     session = { queue:queue.slice(), title, practice, mode:s.settings.mode,
       epoch:s.epoch, day:F.day(), pos:0, round:1, ratings:[], first:[], missed:[], skipped:0,
       retried:0, corrected:0, seen:new Map(queue.map(c=>[c.w,state(c)])) };
@@ -450,10 +515,12 @@
     flipped=false;busy=false;controls(true);
     $('deckTitle').textContent=s.title;
     const pending = state(c)?.pending && state(c)?.last===F.day() && !s.practice;
-    $('round').textContent=(s.practice?'自由练习 · 不改进度':'正式学习')+' · '+(s.round===2 || pending?'错词二刷':'第 1 遍');
+    $('round').textContent=s.round===2 || pending ? '错词二刷' : s.practice ? '自由练习' : '首轮';
     $('remaining').textContent='剩余 '+(s.queue.length-s.pos)+' / '+s.queue.length;
     $('undo').disabled=!lastAction;
-    $('modeBtnLabel').textContent=names[s.mode]+' · 切换';
+    $('modeBtnLabel').textContent=names[s.mode];
+    $('modeBtn').setAttribute('aria-label','切换学习方式，当前'+names[s.mode]);
+    $('modeBtn').setAttribute('aria-haspopup','dialog');
     $('skipBtn').hidden=s.practice;
     $('spellingInput').value='';
     $('spelling').hidden=s.mode!=='spell';
@@ -468,11 +535,12 @@
       if(canSpeak()) speak(c);
       else toast('语音不可用，点击下方切换练习方式');
     } else face.append(el('div','meaning',meaningPrompt(c)));
-    const hint=s.mode==='spell'?'输入后核对，或点此看答案':'轻点翻面';
+    const hint=s.mode==='spell'?'查看答案':'轻点翻面';
     face.append(el('div','flip-tip',hint));
     card.setAttribute('aria-label',face.textContent);
     void card.offsetWidth;
     card.classList.remove('reset');
+    reveal(face,10);
     progress($('squares'),s.queue,s.ratings,s.pos);
     if (document.activeElement!==$('spellingInput')) card.focus({preventScroll:true});
   }
@@ -585,7 +653,7 @@
       await db.update(d=>{guard(d,s,c);d.skipped.push(c.w);});
       lastAction={skip:true,c,session:snapshot(s)};
       s.ratings[s.pos]='skipped';s.skipped++;
-      toast('已跳过，可在「已跳过的熟词」中恢复');advance();
+      toast('已跳过');advance();
     } finally { busy=false; }
   };
   function finish() {
@@ -593,16 +661,18 @@
     invalidate();view('finish');
     const n=s.first.length, weak=s.first.filter(x=>x.k!=='know');
     $('finishTitle').textContent=s.title+' · '+n+' 词';
-    $('finishSub').textContent=[s.practice?'自由练习，不改复习日期':'首轮按单词统计',
+    $('finishSub').textContent=[s.practice?'自由练习':'',
       s.retried?'二刷记住 '+s.corrected+' / '+s.retried:'',s.skipped?'跳过 '+s.skipped+' 词':''].filter(Boolean).join(' · ');
+    $('finishSub').hidden=!$('finishSub').textContent;
     $('results').replaceChildren(...F.GRADES.map(k=>{
       const a=el('div');a.append(el('b',k==='wrong'?'red':'',s.first.filter(x=>x.k===k).length),el('small','',labels[k]));return a;
     }));
     progress($('reviewGrid'),s.first.map(x=>x.c),s.first.map(x=>x.k));
     const p=F.build(cat,data(),F.day());
     const next=forecast()[0];
-    $('dueLine').textContent=n ? (s.practice?'点方格回看释义':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+' 词':'今日计划已完成')+' · 明日待复习 '+next+' 词') : '可在「已跳过的熟词」中恢复';
-    $('retry').hidden=!weak.length;
+    $('dueLine').textContent=n ? (s.practice?'':(p.queue.length?'今日仍有 '+(p.dueCount+p.fresh.length)+' 词':'今日计划已完成')+' · 明日待复习 '+next+' 词') : '可在「已跳过的熟词」中恢复';
+    $('dueLine').hidden=!$('dueLine').textContent;
+    $('retry').hidden=!weak.length || weak.length===n;
     $('retryLabel').textContent='只练红灰格 · '+weak.length+' 词';
     document.querySelector('[data-action="again"]').hidden=!n;
     $('endUndo').hidden=!lastAction;
@@ -635,7 +705,7 @@
     });
     modal('词卡回看',box,stats,other?row(audio,other):audio,
       !reviewOnly && !skipped && button('单词加练',()=>begin([c],'单词加练',true),'primary'),
-      back && button('返回列表',back,'link'));
+      reviewOnly && back && button('返回列表',back,'link'));
   }
   function notebook(type='active',query='',tabs=el('div','choices')) {
     const skip=new Set(data().skipped);
@@ -649,15 +719,14 @@
       matches=filtered(words,search.value);
       wordList(list,matches,c=>entry(c,()=>{close();notebook(type,search.value);}),search.value?'没有匹配的词':type==='skip'?'还没有跳过的熟词':type==='active'?'当前没有未掌握的错词':'暂时没有错词记录');
       go.hidden=!matches.length;
-      go.querySelector('span').textContent='加练这 '+matches.length+' 词';
+      go.querySelector('span').textContent='加练 '+matches.length+' 词';
     };
     search.addEventListener('input',drawList);
     drawList();
     const keepFocus = tabs.contains(document.activeElement);
     fillPage(
       type!=='skip' && choices([['active','待巩固 '+active.length],['all','全部错词 '+errors.length]],type,k=>notebook(k,search.value,tabs),tabs,'错词筛选'),
-      note(type==='skip'?'点击词条恢复。跳过期间不安排新词或复习。':'自由加练不改变复习安排。历史记录包含已在二刷答对的词。'),
-      (words.length || query) && search,type!=='skip' && go,list);
+      (words.length || query) && fieldFor(search),type!=='skip' && go,list);
     if (keepFocus) tabs.querySelector('[aria-checked=true]').focus({preventScroll:true});
   }
   renderFeature.errors=()=>{
@@ -674,14 +743,11 @@
     return out;
   }
   // One question per pair. This optional drill does not grade a scheduled card.
+  const pairs=cat.all.filter(c=>c.pair && c.w<c.pair);
   function startPairs(){
-    const pairs=cat.all.filter(c=>c.pair && c.w<c.pair);
     drill(shuffle(pairs.map(c=>Math.random()<.5?c:byName(c.pair))));
-  };
-  renderFeature.pairs=()=>fillPage(
-    el('h2','','选出句子里最合适的词'),
-    note('每组抽一道题，答完可查看区别并重练错题。离开本页会结束这一组。'),
-    button('开始 16 组练习',startPairs,'primary'));
+  }
+  renderFeature.pairs=startPairs;
   function drill(words) {
     let index=0;
     const mistakes=[];
@@ -696,7 +762,7 @@
       const c=words[index++];
       const prompt=el('div','cloze',c.cloze);prompt.lang='en';
       const options=el('div','alternatives');
-      const feedback=el('div');
+      const feedback=el('div','explanation');
       feedback.setAttribute('aria-live','polite');
       const proceed=button(index===words.length?'查看结果':'下一题',next,'primary');
       proceed.hidden=true;
@@ -710,11 +776,13 @@
         }
         prompt.textContent=c.cloze.replace('____',c.w);
         feedback.append(el('b',ok?'good':'red',ok?'答对了':'应选 '+c.w),note(c.phrase),note(c.compare));
-        proceed.hidden=false;
+        proceed.hidden=false;reveal(feedback);
         proceed.focus({preventScroll:true});
+        proceed.scrollIntoView?.({block:'nearest'});
       };
       for (const w of shuffle([c.w,c.pair])) options.append(button(w,()=>pick(w)));
-      fillPage(note('第 '+index+' / '+words.length+' 题 · 自由练习，不改进度'),prompt,options,feedback,proceed);
+      fillPage(note('第 '+index+' / '+words.length+' 题'),prompt,options,feedback,proceed);
+      if (index>1) { window.scrollTo(0,0); reveal(prompt,10); }
       options.firstElementChild.focus({preventScroll:true});
     }
     next();
@@ -760,8 +828,9 @@
       const at=F.dateOf(F.day()+i+1);
       bar.append(String(n),shape,el('small','',i===0?'明日':(at.getUTCMonth()+1)+'/'+at.getUTCDate()));graph.append(bar);
     });
-    fillPage(head,grid,detail,el('h3','','未来七天待复习'),graph,
-      note('日历只统计正式学习的首轮。柱图显示已排期词数，不含新词与逾期词。旧版没有逐日记录。'));
+    head.classList.add('month');
+    fillPage(head,grid,detail,el('h3','','未来七天待复习'),graph);
+    if (focus==='prev' || focus==='next') reveal(grid,focus==='prev'?-12:12);
     (focus==='day' ? grid.querySelector('[aria-pressed=true]') : head.children[{prev:0,reset:1,next:2}[focus]])?.focus({preventScroll:true});
   }
   renderFeature.calendar=()=>calendar();
@@ -805,7 +874,7 @@
   }));
   renderFeature.backup=()=>{
     const home=!session;
-    const items=[note('进度保存在当前浏览器。换设备时，请先导出 JSON 文件，再在新设备导入。'),
+    const items=[note('进度只保存在当前浏览器，换设备前请导出。'),
       hasProgress() ? button(db.invalid?'导出原始记录':'导出进度',download,'primary') : note('暂无学习进度可导出')];
     if (home && !db.temporary) {
       items.push(button('导入进度',()=>{ importRev=data().revision;importRoute=routeVersion;$('file').click(); }));
@@ -822,10 +891,9 @@
         } catch { /* A damaged snapshot must not block exporting valid progress. */ }
       }
       if (backups.length) items.push(el('h3','','本机快照'),...backups);
-      items.push(note('跨天首次保存和导入、清空前会自动留存快照，各保留一份。清理浏览器数据也会删除快照。'),
+      items.push(backups.length && note('清除浏览器数据也会删除快照。'),
         hasProgress() && button('清空当前进度',()=>preview(F.blank(),'清空',data().revision),'link'));
     }
-    if (!home)items.push(note('如需恢复进度，请先返回词库。'));
     if(home)fillPage(...items);else modal('备份与恢复',...items);
   };
   actions.backup=()=>session ? renderFeature.backup() : navigate('backup');
