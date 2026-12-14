@@ -7,6 +7,7 @@ import { GlassCounter } from 'liquid-glass/glass-counter';
 import { GlassCard } from 'liquid-glass/glass-card';
 import { GlassLens } from 'liquid-glass/glass-lens';
 import { GlassLayer } from 'liquid-glass/glass-layer';
+import { sweepFrom, sweepPage, warmSweep } from 'liquid-glass/glass-sweep';
 import { getGlassEngine } from 'liquid-glass/engine';
 
 const clear = {
@@ -46,8 +47,28 @@ function enhance() {
       !window.CanvasRenderingContext2D?.prototype.roundRect || !Element.prototype.animate) return;
   const simple = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)');
   const keys = new WeakMap();
-  let root, count = 0;
+  let root, count = 0, warming;
+  // GlassLens UI's Sweep demo · center / ocean. The app has already
+  // committed the plan. Only the change of page belongs to the renderer.
+  window.FanggePlan.sweep = (control, change) => {
+    if (!root || simple.matches) return false;
+    const light = !matchMedia('(prefers-color-scheme: dark)').matches;
+    return sweepPage({
+      ...sweepFrom(control, 'center'),
+      colors: ['#2423bf', '#237cff', '#77eaff', '#d3faff'],
+      tune: {wave: {
+        // Leave distant type and fine grid lines still until the front arrives.
+        pull: 0, gatherGlow: .28, travel: 3.9, easeX1: .27,
+        strength: light ? .94 : .7, rimStrength: light ? .9 : .7,
+        rimWidth: 21, linger: .12, rimFade: 3.5, hairlineLinger: .72
+      }},
+      work: Promise.resolve(), change
+    });
+  };
   function render() {
+    // Warm only the wave shaders, at idle, while Settings is visible.
+    const plan = !simple.matches && document.querySelector('#pageBody #savePlan');
+    if (warming && !plan) { warming(); warming = null; }
     if (simple.matches) {
       root?.unmount();
       root = null;
@@ -58,6 +79,7 @@ function enhance() {
       catch { return; }
       root = createRoot(document.createDocumentFragment());
     }
+    if (plan && !warming) warming = warmSweep();
     const hosts = document.querySelectorAll('#app > :is(:not([hidden]),[data-leaving]) [data-glass-host]:not(.series-card), #panel[open] [data-glass-host]');
     // A large collection can have hundreds of closed plan rows.
     const surfaces = Array.from(hosts).filter(host=>!host.closest('details:not([open])')).map(host => {

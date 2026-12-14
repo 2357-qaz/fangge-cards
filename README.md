@@ -80,7 +80,9 @@
 
 主导航、学习方式和错词筛选使用 [Liquid Glass UI](https://liquidglass.onemorethink.dev/docs) 的 GlassLens。GlassCard 为三个分区提供一层共享的玻璃背景。伸缩过程中和列表过长时，面板使用 CSS 磨砂效果，避免反复分配大画布。GlassLayer 负责快捷入口、表单外层、主要按钮、评分、学习工具栏与弹窗按钮。弹窗里的按钮独立响应按压，避免和下层页面的玻璃融合。卡组栏复用 GlassSearch 的 GlassLayer 液滴机制，直接驱动三个实际按钮。搜索框为空时分离，输入文字后合并，原生下拉选择和制卡逻辑仍由应用处理。按钮响应悬停与按压，输入框保持静止。密集的词条、日期和进度格使用原生交互，避免每一格都运行一层画布。翻卡区域不参与玻璃取样。
 
-点击主导航或拖动镜片松手后，正文按标签顺序左右滑动。点开子页面时保留从触点扩散的波纹。页面切换与镜片自动滑动共用 `data-slide-speed`，当前为 0.8 倍速。拖动、按压和翻卡维持原速度。镜片内缘的彩光随移动和回弹淡出，静止后停止绘制。「保存计划」和「备份与恢复」共用镜片配色，按下时沿按钮边缘扫光，激活后从触点扩散。键盘激活时使用按钮中心。数量控件直接使用 GlassCounter 的 follow 模式，按增减方向滚动。
+点击主导航或拖动镜片松手后，正文按标签顺序左右滑动。点开子页面时保留从触点扩散的波纹。页面切换与镜片自动滑动共用 `data-slide-speed`，当前为 0.8 倍速。拖动、按压和翻卡维持原速度。镜片内缘的彩光随移动和回弹淡出，静止后停止绘制。数量控件直接使用 GlassCounter 的 follow 模式，按增减方向滚动。
+
+「保存计划」和「备份与恢复」按下时沿按钮边缘扫光。备份入口保留触点波纹。计划写入成功后，GlassLens UI 的 Sweep 从保存按钮中心展开，用深海色波纹揭开「今日」，边缘余光和粒子在约 4.2 秒内淡出。用户可以直接操作「今日」。保存失败会留在设置页。缺少 WebGL2 或 View Transitions 时，保存改用 CSS 全屏波纹。
 
 无 WebGL2 时使用原生控件和轻量滑动效果。开启减少动态效果时禁用镜片、位移与弹性反馈。脚本和词库由本站提供，离线缓存包含 `glass.js`。
 
@@ -98,7 +100,7 @@ git clone --no-checkout https://github.com/bilalgursen/liquid-glass.git ../liqui
 npm run build
 ```
 
-已有上游仓库时可直接运行 `npm run build -- /path/to/liquid-glass`。`_glass/build.mjs` 从 [固定提交 ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774) 直接取出六份原始源码，和 `_glass/controls.jsx`、`_glass/lens-engine.js` 及锁定的 React 依赖一起打包。只有 GlassLens 使用镜片适配器，其他控件仍直接使用上游引擎。升级时同步检查 [许可说明](NOTICES.txt) 并提交产物。
+已有上游仓库时可直接运行 `npm run build -- /path/to/liquid-glass`。`_glass/build.mjs` 从 [固定提交 ce60ac1](https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774) 直接取出十份原始源码，和 `_glass/` 下的组件及锁定的 React 依赖一起打包。`lens-engine.js` 只适配 GlassLens 的镜片。`sweep-snapshot.js` 只在转场截图时纳入平常玻璃取样跳过的卡组信息与进度格。升级时同步检查 [许可说明](NOTICES.txt) 并提交产物。
 
 ### 验证
 

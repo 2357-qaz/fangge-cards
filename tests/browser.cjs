@@ -368,22 +368,39 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await page.reload();
     await el('#pageBody .wordline').first().waitFor();
     if (!glass) assert.equal(await el('canvas').count(),0);
-    // Save is asynchronous. Even when storage responds immediately, both
-    // the button light and the expanding wave should be present together.
+    // Save has a dedicated, viewport-sized Sweep. It never starts the
+    // smaller backup ripple or the normal tab animation alongside it.
     await press('#tab-plan');
     await settled();
+    const native = glass && await page.evaluate(()=>typeof document.startViewTransition==='function');
     await page.evaluate(()=>{
+      window.savedMotion={};
       const listener=new MutationObserver(()=>{
-        if (document.querySelector('.plan-wave') && document.querySelector('#outgoing #savePlan .plan-rim'))
-          window.sawSaveWave=true;
+        const band=document.querySelector('canvas[data-sweep-band],.save-wave');
+        if(!band) return;
+        const r=band.getBoundingClientRect();
+        window.savedMotion={
+          kind:band.matches('canvas')?'sweep':'fallback',
+          full:r.x===0 && r.y===0 && r.width===innerWidth && r.height===innerHeight,
+          kept:!!document.querySelector('#savePlan[data-sweep-kept]'),
+          overlap:!!document.querySelector('.tap-wave') || (band.matches('canvas') && !!document.querySelector('[data-leaving]')),
+          start:performance.now()
+        };
+        listener.disconnect();
       });
       listener.observe(document.body,{childList:true,subtree:true});
     });
     await el('#savePlan').press('Enter');
     await el('#tab-home[aria-selected=true]').waitFor();
-    await settled();
-    assert.equal(await page.evaluate(()=>!!window.sawSaveWave),variant!=='reduce' && sample.supportsWave);
-    assert.equal(await el('.plan-wave,.plan-light,[data-leaving]').count(),0);
+    await page.waitForFunction(()=>!document.querySelector('[data-sweep],[data-sweep-band],.save-wave,[data-leaving]'));
+    const saved=await page.evaluate(()=>({...window.savedMotion,elapsed:performance.now()-window.savedMotion.start}));
+    if (variant==='reduce') assert.equal(saved.kind,undefined);
+    else {
+      assert.equal(saved.kind,native?'sweep':'fallback');
+      assert.ok(saved.full && !saved.overlap && saved.elapsed>=3800, JSON.stringify(saved));
+      if (native) assert.ok(saved.kept);
+    }
+    assert.equal(await el('.plan-wave,.plan-light,[data-leaving],[data-sweep-kept]').count(),0);
     assert.deepEqual(errors, []);
     console.log('PASS', browser.browserType().name(), width, height, colorScheme, variant);
   } finally { unavailable = false; await context.close(); }

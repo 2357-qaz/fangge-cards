@@ -205,7 +205,7 @@
   const tabIndex = key => tabs.findIndex(a=>a.hash==='#'+key);
   function movePage(from, to, tap) {
     stopMotion?.();
-    if (!from || from.key===to.key || reduce() || !to.node.animate) return;
+    if (tap?.sweep || !from || from.key===to.key || reduce() || !to.node.animate) return;
     const bounds=from.node.getBoundingClientRect();
     let old=from.node;
     if (old===$('feature')) {
@@ -222,6 +222,7 @@
     for (const prop of ['top','left','width']) old.style.setProperty('--old-'+prop,bounds[prop]+'px');
 
     const action=from.key==='plan' && tap?.plan;
+    const full=action && tap.full && !matchMedia('(forced-colors: active), (prefers-reduced-transparency: reduce)').matches;
     const across=!action && !from.playing && !to.playing && from.tab!==to.tab;
     const back=(from.playing && !to.playing) || parentTab[from.key]===to.key || from.key==='finish';
     const sign=across ? Math.sign(tabIndex(to.tab)-tabIndex(from.tab)) : 0;
@@ -240,6 +241,10 @@
     const radial=mask && origin?.width===innerWidth && origin.y<innerHeight &&
       CSS.supports('mask-composite','exclude') && (!back || !window.scrollY);
 
+    // Without WebGL or view transitions, keep the save reveal tied to the
+    // farthest corner of the viewport, even when the plan has been scrolled.
+    const radius=full && 1.25*Math.hypot(Math.max(origin.x,innerWidth-origin.x),Math.max(origin.y,innerHeight-origin.y));
+    const waveEase='cubic-bezier(.32,.48,.4,1)';
     function frames(incoming,start,end) {
       // Both panes travel the same distance, keeping the gutter between
       // them intact. Fade only at the outer edge of wide layouts.
@@ -254,7 +259,7 @@
       if (radial) {
         const x=origin.x-bounds.left;
         const y=origin.y-bounds.top-(incoming ? window.scrollY : 0);
-        const reach=Math.hypot(Math.max(x,bounds.width-x),Math.max(origin.y,innerHeight-origin.y))*1.25;
+        const reach=radius || Math.hypot(Math.max(x,bounds.width-x),Math.max(origin.y,innerHeight-origin.y))*1.25;
         const inside=incoming!==back;
         const edge=(r,transform)=>({
           transform, maskRepeat:'no-repeat', maskClip:'no-clip',
@@ -266,20 +271,34 @@
         const first=edge(back?reach:1,start),last=edge(back?1:reach,end);
         // A short lead-in keeps the running light visible on a quick tap.
         // The route, save and tab selection have already taken effect.
+        if (full) return [first,{...first,offset:.13,easing:waveEase},last];
         if (action) return [first,{...first,offset:.24,easing:'cubic-bezier(.25,.45,.3,1)'},last];
         return [first,last];
       }
       return [{opacity:incoming?0:1,transform:start},{opacity:incoming?1:0,transform:end}];
     }
-    const shared=radial && action ? {duration:slideMs(480),easing:'linear'} :
+    const shared=full ? {duration:1840,easing:radial?'linear':waveEase} :
+      radial && action ? {duration:slideMs(480),easing:'linear'} :
       radial ? {duration:slideMs(back?285:350),easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
       across ? {duration:slideMs(300),easing:'cubic-bezier(.32,.12,.23,1)'} : null;
     const out=old.animate(frames(false,'none',exit),{
       ...(shared || {duration:slideMs(135),easing:'cubic-bezier(.28,.1,.48,1)'}),fill:'forwards'});
     const incoming=to.node.animate(frames(true,enter,'none'),
       shared || {duration:slideMs(270),delay:slideMs(64),easing:'cubic-bezier(.22,.8,.24,1)',fill:'backwards'});
-    let wave;
-    if (radial && !back) {
+    let wave, tail;
+    if (full) {
+      wave=el('div','save-wave');
+      wave.setAttribute('aria-hidden','true');
+      wave.dataset.glassSkip='';
+      wave.style.setProperty('--cx',origin.x+'px');
+      wave.style.setProperty('--cy',origin.y+'px');
+      wave.style.setProperty('--diameter',2*radius+'px');
+      wave.style.setProperty('--spread',waveEase);
+      document.body.append(wave);
+      tail=wave.animate([{opacity:1},{opacity:1,offset:.39},{opacity:0}],{duration:4180,easing:'ease-out'});
+      window.addEventListener('pointerdown',stop,true);
+      window.addEventListener('keydown',stop,true);
+    } else if (radial && !back) {
       wave=el('div',action?'tap-wave plan-wave':'tap-wave');
       wave.setAttribute('aria-hidden','true');
       wave.dataset.glassSkip='';
@@ -304,10 +323,15 @@
       stopMotion=null;
       if (old.hasAttribute('data-leaving')) retire();
       incoming.cancel();
+      if (tail) {
+        window.removeEventListener('pointerdown',stop,true);
+        window.removeEventListener('keydown',stop,true);
+        tail.cancel();
+      }
       wave?.remove();
     }
     stopMotion=stop;
-    incoming.onfinish=stop;
+    (tail || incoming).onfinish=stop;
     incoming.oncancel=stop;
   }
   window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',()=>stopMotion?.());
@@ -759,18 +783,35 @@
     let saving=false;
     const save = button('保存计划', async e=>{
       if(saving) return;
-      const tap=planTap(save,e);
+      planTap(save,e);
       const apply=plan.read();
       saving=true;
       try { await db.update(apply,{epoch}); }
-      finally { saving=false; }
+      catch (error) { saving=false; throw error; }
       if(routeVersion!==version) return;
-      const groups=todayGroups();
-      const first=groups.find(g=>g.id===activeId && g.left) || groups.find(g=>g.left) ||
-        groups.find(g=>g.id===activeId) || groups[0];
-      selectDeck(first?.id ?? activeId);
-      navigate('home',false,tap);
-      toast('每日计划已保存');
+      stopMotion?.();
+      let watchdog;
+      const showToday = motion => {
+        clearTimeout(watchdog);
+        if(routeVersion!==version) return;
+        const groups=todayGroups();
+        const first=groups.find(g=>g.id===activeId && g.left) || groups.find(g=>g.left) ||
+          groups.find(g=>g.id===activeId) || groups[0];
+        selectDeck(first?.id ?? activeId);
+        navigate('home',false,motion);
+        toast('每日计划已保存');
+      };
+      // Replace the page inside the wave's view transition, without also
+      // starting a tab slide. A suspended renderer must never strand a save.
+      const change=()=>showToday({sweep:true});
+      let started=false;
+      try { started=window.FanggePlan.sweep?.(save,change); } catch {}
+      if(started) {
+        if(routeVersion===version) watchdog=setTimeout(change,1200);
+      } else {
+        const r=save.getBoundingClientRect();
+        showToday({plan:true,full:true,x:r.left+r.width/2,y:r.top+r.height/2});
+      }
     },'primary');
     save.id='savePlan';
     const backup=el('a','outline','备份与恢复');
