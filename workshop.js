@@ -327,7 +327,7 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     open();
   }
   const aiCards=()=>window.openCardAssistant({
-    selected,transaction,el,button,action,modal,toast,row,label,input,safe,panel,choices,picture
+    selected,transaction,el,button,action,modal,toast,row,fieldFor,label,input,safe,panel,choices,picture
   });
   return {create,manage,edit,importCards,assign,organize,aiCards};
 };

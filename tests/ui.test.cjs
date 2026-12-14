@@ -5,12 +5,14 @@ const path=require('node:path');
 const {JSDOM}=require('jsdom');
 const F=require('../core'), cat=F.catalog(require('../bank'));
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-const code=['bank.js','core.js','content.js','drafts.js','assistant.js','workshop.js','plan.js','app.js'].map(read).join('\n');
+const code=['bank.js','core.js','content.js','drafts.js','service.js','materials.js','assistant.js','workshop.js','plan.js','app.js'].map(read).join('\n');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function page(t,{limit=2,legacy,seed,voice=false,hash=''}={}) {
   const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://example.test/cards/'+hash});
   const w=dom.window, $=selector=>w.document.querySelector(selector);
   t.after(()=>w.close());
+  w.indexedDB=new (require('fake-indexeddb').IDBFactory)();
+  Object.defineProperty(w,'crypto',{value:require('node:crypto').webcrypto});
   w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;
   w.scrollTo=()=>{};
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
@@ -553,7 +555,46 @@ test('ChatGPT drafts allow corrections before one write and ignore duplicates an
   assert.deepEqual(next.progress,original.progress);
 });
 
-test('API is opt-in, cancellable and never stores the bearer token or imports a delayed result',async t=>{
+async function until(fn){
+  for(let i=0;i<250;i++){
+    if(fn())return;
+    await new Promise(resolve=>setTimeout(resolve,4));
+  }
+  assert.fail('Timed out waiting for '+fn);
+}
+test('API configuration persists outside backups, rejects raw keys, and can be revoked',async t=>{
+  const {$,w,click,button,raw,state}=page(t,{hash:'#plan'});
+  const before=raw(),token='temporary-user-token',url='https://example.test/v1/cards';
+  w.localStorage.setItem('fangge-extraction-url',url);
+  let calls=0;
+  w.fetch=async()=>{calls++;};
+  await click('#apiSettings');
+  const address=$('[aria-label=制卡服务地址]'),code=$('[aria-label=服务访问码]');
+  await until(()=>!address.disabled);
+  assert.equal(address.value,url);
+  code.value='sk-never-send';await click(button('保存设置'));
+  assert.match($('#toast').textContent,/模型密钥/);
+  code.value=token;await click(button('保存设置'));await until(()=>!$('#panel').open);
+  assert.equal(code.value,'');
+  assert.equal(w.localStorage.getItem('fangge-extraction-url'),null);
+  assert.ok(!JSON.stringify(w.localStorage).includes(token));
+  assert.ok(!F.portable(state()).includes(token));
+  assert.equal(raw(),before);
+  const config=await w.FanggeService.describe();
+  assert.equal(config.url,url);assert.equal(await w.FanggeService.authorize(config),token);
+  await assert.rejects(w.FanggeService.authorize({...config,url:'https://other.test'}),/变化/);
+  await click('#apiSettings');await until(()=>!$('[aria-label=制卡服务地址]').disabled);
+  assert.equal($('[aria-label=服务访问码]').value,'');
+  const next=$('[aria-label=制卡服务地址]');next.value='https://other.test/v1/cards';
+  next.dispatchEvent(new w.Event('input'));await click(button('保存设置'));
+  assert.equal((await w.FanggeService.describe()).url,url);
+  w.confirm=()=>true;await click(button('清除本机配置'));await until(()=>!$('#panel').open);
+  assert.equal((await w.FanggeService.describe()).url,'');
+  await assert.rejects(w.FanggeService.authorize(config),/变化/);
+  assert.equal(raw(),before);assert.equal(calls,0);
+});
+
+test('API uses the saved service, preserves pending notes, and ignores delayed results on cancel',async t=>{
   const {$,w,click,button,raw}=page(t,{hash:'#library'});
   await click('#newDeck');await click('.deck-option');
   const before=raw(),calls=[],url='https://example.test/v1/cards',token='temporary-user-token';
@@ -562,11 +603,13 @@ test('API is opt-in, cancellable and never stores the bearer token or imports a 
   await click('[data-action=aiCards]');
   $('[aria-label=笔记]').value=' 复习笔记 ';
   await click('#panel [role=radio]:last-of-type');
+  await until(()=>button('去设置'));
+  await click(button('去设置'));await until(()=>!$('[aria-label=制卡服务地址]').disabled);
   $('[aria-label=制卡服务地址]').value=url;
-  const code=$('[aria-label=服务访问码]');
-  code.value='sk-never-send';await click(button('发送并预览'));assert.equal(calls.length,0);
-  code.value=token;await click(button('发送并预览'));
-  assert.equal(calls.length,1);
+  $('[aria-label=服务访问码]').value=token;
+  await click(button('保存设置'));await until(()=>button('发送并预览')?.hidden===false);
+  assert.equal(calls.length,0);
+  await click(button('发送并预览'));await until(()=>calls.length===1);
   const sent=calls[0].options;
   assert.equal(calls[0].address,url);
   assert.deepEqual(JSON.parse(sent.body),{notes:'复习笔记',images:[]});
@@ -574,18 +617,14 @@ test('API is opt-in, cancellable and never stores the bearer token or imports a 
   assert.equal(sent.redirect,'error');assert.equal(sent.credentials,'omit');
   await click(button('取消请求'));assert.ok(sent.signal.aborted);
   const response=()=>new Response(JSON.stringify({cards:[{front:'题',back:'答'}]}));
-  finish(response());await flush();
-  assert.equal($('.draft-item'),null);
-  assert.equal(raw(),before);
+  finish(response());await until(()=>button('发送并预览')?.disabled===false);
+  assert.equal($('.draft-item'),null);assert.equal(raw(),before);
   w.fetch=async()=>new Response('',{status:401});await click(button('发送并预览'));
-  assert.match($('#toast').textContent,/访问码无效/);assert.equal(raw(),before);
-  w.fetch=async()=>response();await click(button('发送并预览'));
-  assert.ok($('.draft-item'));assert.equal(raw(),before);
-  await click('#panel .close');$('#panel').dispatchEvent(new w.Event('close'));
-  assert.equal(code.value,'');
-  assert.equal(w.localStorage.getItem('fangge-extraction-url'),url);
-  assert.ok(!JSON.stringify(w.localStorage).includes(token));
+  await until(()=>$('#toast').textContent.includes('访问码无效'));assert.equal(raw(),before);
+  w.fetch=async()=>response();await click(button('发送并预览'));await until(()=>$('.draft-item'));
   assert.equal(raw(),before);
+  await click('#panel .close');$('#panel').dispatchEvent(new w.Event('close'));
+  assert.equal(raw(),before);assert.ok(!JSON.stringify(w.localStorage).includes(token));
 });
 
 test('an updated deck requires another confirmation and a new duplicate check, without losing drafts',async t=>{

@@ -5,7 +5,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const http=require('node:http');
 const {chromium,webkit}=require('playwright');
-const types={'.wasm':'application/wasm','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webmanifest':'application/manifest+json'};
+const types={'.zip':'application/zip','.wasm':'application/wasm','.js':'text/javascript','.css':'text/css','.html':'text/html','.png':'image/png','.webmanifest':'application/manifest+json'};
 let unavailable = false;
 const server=http.createServer((req,res)=>{
   if (unavailable) { res.writeHead(503); return res.end(); }
@@ -178,7 +178,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       }
       if (hash==='plan') {
         await settled();
-        await aligned('#savePlan,#backupBtn');
+        await aligned('#savePlan,#apiSettings,#backupBtn');
         assert.equal(await el('.plan-row canvas,.plan-row .t-reel').count(),0);
         await press('.plan-row summary');
         await page.waitForFunction(()=>document.querySelector('.plan-row details[open]:not([data-folding]) .t-reel'));
