@@ -19,6 +19,10 @@ function Surface({host}) {
     if (canvas) host.prepend(canvas);
   }, [host]);
   if (host.matches('.choices')) return <GlassLens value={host.dataset.selection} orientation="horizontal" />;
+  // GlassSearch's layer driver animates the real controls in the deck bar.
+  // Keep the same surface as the droplets separate or return to the field.
+  if (host.hasAttribute('data-droplet')) return <GlassLayer material="clear" tint={0.72}
+    optics={clear} swell={false} pull={false} droplet={host.dataset.droplet} />;
   const field = host.matches('.field');
   // Keep the old page visible, but exclude its controls from the liquid
   // bridges between interactive buttons on the new page.
@@ -72,6 +76,7 @@ function enhance() {
   for (const body of document.querySelectorAll('#books, #pageBody, #panelBody')) {
     changes.observe(body, {childList:true, subtree:true, attributeFilter:['data-selection']});
   }
+  observer.observe(document.querySelector('#deckBar'), {attributeFilter:['data-droplet']});
   observer.observe(document.querySelector('#panel'), {attributeFilter:['open']});
   simple.addEventListener('change', render);
   render();

@@ -1,4 +1,4 @@
-// Shared deck picker, local editor and review-before-import dialog.
+// Deck management, local editor and review-before-import dialog.
 window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,safe,panel})=>{
   const F=window.Fangge,C=window.FanggeContent;
   const demos=[
@@ -50,23 +50,8 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
       toast(notice);
     };
   }
-  function picker() {
-    const list=el('div','deck-list');
-    for (const d of [{id:'',name:'大学英语六级',progress:db.data},...db.data.collections]) {
-      const b=button('',()=>activate(d.id),'deck-option');
-      const info=el('span');
-      info.append(el('b','',d.name),el('small','',F.count(d.progress)+' / '+(d.cards?.length??FANGGE_BANK.decks.reduce((n,g)=>n+g.cards.length,0))));
-      b.append(info);
-      if((selected()?.id||'')===d.id){
-        b.setAttribute('aria-current','true');
-        b.append(el('span','red','✓'));
-      }
-      list.append(b);
-    }
-    modal('切换卡组',list);
-  }
-  function create() {
-    const save=transaction(), name=input('卡组名','','例如　近代物理');
+  function create(initial='') {
+    const save=transaction(), name=input('卡组名',initial,'例如　近代物理');
     name.maxLength=48;
     const submit=action('创建卡组',()=>save(doc=>F.createDeck(doc,name.value).id,'已创建卡组'));
     name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click();};
@@ -216,5 +201,5 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     }
     open();
   }
-  return {picker,create,manage,edit,importCards};
+  return {create,manage,edit,importCards};
 };

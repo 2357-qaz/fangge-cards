@@ -125,6 +125,7 @@ test('skip, undo skip, restore from search, change plan and inspect calendar',as
   await click('.main-nav a[href="#library"]');await click('#skippedBtn');await click('#pageBody .wordline');await click(button('恢复学习'));
   assert.equal($('#panel').open,false);assert.deepEqual(state().skipped,[]);
   await click('.main-nav a[href="#library"]');
+  await click('#searchToggle');
   $('#search').value='推断';$('#search').dispatchEvent(new w.Event('input'));
   assert.match($('#books').textContent,/infer/);
   await click('.main-nav a[href="#home"]');await click('[href="#plan"]');$('#pageBody input').value='0';
@@ -294,4 +295,64 @@ test('old snapshots only replace English, reset and undo keep every custom card'
   await click('#pageBody .backup');await click(button('确认恢复'));
   assert.equal(F.count(state().collections[0].progress),1);
   assert.equal($('#toast').hidden,false);
+});
+
+test('native pickers share deck names, progress and selection with no dialog or extra writes',async t=>{
+  const seed=F.blank();
+  const added=F.createDeck(seed,'矩阵',[{front:'列数',back:'n'}]);
+  F.grade(added.progress,F.deckCatalog(added).all[0],'know',F.day());
+  const {w,$,click,raw}=page(t,{seed});
+  const before=raw();
+  for(const id of ['#homeDeck','#libraryPicker']){
+    assert.equal($(id).tagName,'SELECT');
+    assert.equal($(id).options[1].textContent,'矩阵　1 / 1');
+  }
+  const switchTo=(id,key)=>{
+    $(id).value=key;$(id).dispatchEvent(new w.Event('change'));
+    assert.ok(!$('#panel').open);
+    assert.equal($('#homeDeck').value,key);
+    assert.equal($('#libraryPicker').value,key);
+  };
+  switchTo('#homeDeck',added.id);
+  await click('#tab-library');
+  assert.equal($('#libraryDeck').textContent,'矩阵');
+  switchTo('#libraryPicker','');
+  assert.equal($('#deckCount').textContent,'0 / 2889');
+  assert.equal(raw(),before);
+});
+test('combined search scopes match deck titles and active contents and keep the query on cancel',async t=>{
+  const seed=F.blank();
+  F.createDeck(seed,'intervention',[{front:'力',back:'F'}]);
+  const {$,w,click,raw}=page(t,{seed,hash:'#library'});
+  const before=raw();
+  await click('#searchToggle');
+  assert.equal($('#deckBar').dataset.droplet,'apart');
+  assert.equal(w.document.activeElement,$('#search'));
+  $('#search').value='intervention';$('#search').dispatchEvent(new w.Event('input'));
+  assert.ok($('.found-deck'));assert.ok($('#books div .wordline'));
+  await click('[data-scope=cards]');
+  assert.ok(!$('.found-deck'));assert.ok($('#books div .wordline'));
+  await click('[data-scope=decks]');
+  assert.ok($('.found-deck'));assert.ok(!$('#books div .wordline'));
+  await click('#newDeck');
+  assert.equal($('#panelBody input').value,'intervention');
+  await click('#panel .close');
+  assert.equal($('#search').value,'intervention');
+  await click('.found-deck');
+  assert.ok($('#search').hidden);assert.equal($('#libraryDeck').textContent,'intervention');
+  assert.equal(raw(),before);
+});
+test('disclosures are independent and survive searches as well as navigation',async t=>{
+  const {$,click,raw}=page(t,{hash:'#library'});
+  const before=raw();
+  await click('details:nth-child(1) summary');
+  await click('details:nth-child(3) summary');
+  await click('#searchToggle');await click('#searchToggle');
+  await click('#tab-home');await click('#tab-library');
+  assert.ok($('details:nth-child(1)').open);
+  assert.ok(!$('details:nth-child(2)').open);
+  assert.ok($('details:nth-child(3)').open);
+  await click('details:nth-child(3) summary');
+  assert.ok(!$('details:nth-child(3)').open);
+  assert.equal(raw(),before);
 });

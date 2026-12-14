@@ -55,7 +55,10 @@
     <div class="today paper">
       <div class="task-head">
         <h1 id="homeTitle" tabindex="-1">今日任务</h1>
-        <button data-glass-host class="link picker" id="homeDeck" data-action="switchDeck" aria-haspopup="dialog"><span id="scope">大学英语六级</span></button>
+        <span class="field picker" data-glass-host>
+          <span id="scope" aria-hidden="true">大学英语六级</span>
+          <select id="homeDeck" aria-label="切换卡组"></select>
+        </span>
       </div>
       <div class="task-progress">
         <div id="summary" data-glass-skip></div>
@@ -80,20 +83,35 @@
   <section id="library" class="screen" role="tabpanel" aria-labelledby="tab-library" hidden>
     <header class="screen-heading">
       <h1 id="libraryTitle" tabindex="-1">我的卡组</h1>
-      <button data-glass-host class="link" id="newDeck" data-action="newDeck">＋ 新建卡组</button>
+      <a data-glass-host class="link" href="#skipped" id="skippedBtn"><span id="skippedBtnLabel">已跳过</span></a>
     </header>
-    <div class="row library-deck">
-      <button data-glass-host class="picker" data-action="switchDeck" aria-haspopup="dialog"><span id="libraryDeck"></span></button>
-      <span id="subtitle"></span>
+    <div id="deckBar" role="group" aria-label="卡组与搜索" data-glass-host data-droplet="merged">
+      <div class="deck-field">
+        <button id="searchToggle" aria-label="搜索卡组或卡片" title="搜索卡组或卡片" aria-expanded="false" aria-controls="search">
+          <svg class="icon magnifier" aria-hidden="true"><use href="#i-search"/></svg>
+          <svg class="icon back-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </button>
+        <span class="field picker" id="deckCaption">
+          <span id="libraryDeck" aria-hidden="true"></span>
+          <span id="subtitle" aria-hidden="true"><span class="studied-label">已学 </span><span id="deckCount"></span></span>
+          <select id="libraryPicker" aria-label="切换卡组"></select>
+        </span>
+        <input type="search" id="search" aria-label="搜索卡组或本组卡片" aria-controls="books" placeholder="综合搜索" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
+      </div>
+      <button data-glass-drop data-scope="decks" aria-label="只搜卡组" title="只搜卡组" aria-pressed="false" inert>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5L2 7Zm0 5 10 5 10-5M2 17l10 5 10-5"/></svg>
+      </button>
+      <button data-glass-drop data-scope="cards" aria-label="只搜本组卡片" title="只搜本组卡片" aria-pressed="false" inert>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M7 9h10M7 14h6"/></svg>
+      </button>
+      <button data-glass-drop id="newDeck" data-action="newDeck" title="新建卡组" aria-label="新建卡组">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg>
+      </button>
     </div>
     <div id="authorTools" hidden>
       <button data-glass-host class="primary" data-action="newCard">添加卡片</button>
       <button data-glass-host class="outline" data-action="importCards">批量导入</button>
       <button data-glass-host class="outline" data-action="manageDeck" aria-label="管理卡组">•••</button>
-    </div>
-    <div class="row library-tools">
-      <label class="search field" data-glass-host><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="search" aria-label="搜索单词或释义" placeholder="搜索单词或释义" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-      <a data-glass-host class="link" href="#skipped" id="skippedBtn"><span id="skippedBtnLabel">已跳过</span></a>
     </div>
     <div id="books" data-glass-skip></div>
   </section>
