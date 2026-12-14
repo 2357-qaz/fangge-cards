@@ -247,7 +247,9 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     if (glass) await el('#start[data-glass-ready]').waitFor();
     assert.equal(await el('#missCount').innerText(),'1');
     await press('#tab-library');
-    assert.match(await el('#subtitle').innerText(), /已学 1 \/ 2889/);
+    assert.equal(await el('#subtitle').innerText(),width<390?'1 / 2889':'已学 1 / 2889');
+    assert.equal(await el('#libraryDeck').innerText(),'大学英语六级');
+    assert.ok(await el('#libraryDeck').evaluate(x=>x.scrollWidth<=x.clientWidth+1));
     await press('#tab-home');
     await press('a[href="#errors"]');
     await el('#pageBody .wordline').waitFor();
