@@ -107,7 +107,7 @@ module.exports=async function study(browser,url,blockServer) {
     await tap('#card');assert.match(await p.locator('#answer').textContent(),/何时有解/);
     await tap('#study .back');await p.locator('#homeDeck').selectOption({index:0});
     await waitClosed();assert.equal(await p.locator('#scope').textContent(),'大学英语六级');
-    assert.equal(await p.locator('#modes button').count(),4);
+    assert.equal(await p.locator('#modes button').count(),5);
     assert.deepEqual((await state()).decks,{});
     await tap('#tab-library');
     const before=await state();

@@ -1,6 +1,6 @@
 /* Static app shell. Keep each release atomic for offline clients. */
 const PREFIX = 'fangge-cards-';
-const CACHE = PREFIX + 'v22';
+const CACHE = PREFIX + 'v23';
 const ROOT = self.registration.scope;
 const ASSETS = ['./','./index.html','./style.css','./bank.js','./core.js','./math.css','./content.js','./drafts.js','./service.js','./materials.js','./legacy-office.js','./pdf-reader.js','./pdf-worker.js','./pdf-data.zip',
   './assistant.js','./workshop.js','./plan.js','./cards-sql.wasm','./app.js','./glass.js',

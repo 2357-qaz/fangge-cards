@@ -435,6 +435,7 @@ html[data-sweep]::view-transition-group(sweep-keep){animation:save-release .54s 
 #holder{position:relative;margin:clamp(15px,3.2vh,32px) 0;perspective:1500px;transform:rotate(-1.1deg)}
 #card{display:grid;cursor:pointer;position:relative;min-height:clamp(210px,39dvh,344px);transform-style:preserve-3d;transition:transform .42s cubic-bezier(.22,.7,.26,1);touch-action:pan-y pinch-zoom;outline-offset:5px}
 #card.flipped{transform:rotateX(180deg)}
+#card:focus-visible{border-radius:9px;outline-color:color-mix(in srgb,var(--red) 65%,transparent)}
 #card.reset{transition:none;transform:none}
 .face{display:flex;grid-area:1/1;min-width:0;flex-direction:column;justify-content:center;align-items:center;padding:32px clamp(20px,5vw,36px);background:var(--page);border-radius:7px;box-shadow:0 1px 2px #34281816,0 14px 34px -9px #34281828;backface-visibility:hidden;-webkit-backface-visibility:hidden;text-align:center;overflow-wrap:anywhere}
 .backface{transform:rotateX(180deg)}
@@ -652,7 +653,7 @@ dialog::backdrop{background:rgb(27 19 9 / 25%);-webkit-backdrop-filter:blur(3px)
 }
 #panelMaterial{z-index:-1;--glass-tint:var(--pane-tint)}
 dialog:not(:has(.panel-glass[data-glass-ready])){
-  background:color-mix(in srgb,var(--pane-tint) 80%,transparent);
+  background:color-mix(in srgb,var(--pane-tint) 94%,transparent);
   -webkit-backdrop-filter:blur(12px) saturate(150%);backdrop-filter:blur(12px) saturate(150%)
 }
 .panel-glass>span{box-shadow:none!important}
@@ -818,4 +819,55 @@ dialog>header::after{content:"";position:absolute;inset:auto 21px 0;height:1px;b
   /* Inherited visibility must update on the same frame as the card face. */
   #card,#card .face,#card .face *{transition:none!important}
   *,*::backdrop{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-delay:0s!important}
+}
+
+/* Knowledge cards share the same editor and renderers in every deck. */
+.kind-label{font:600 .81rem/1.35 var(--sans);color:var(--red);letter-spacing:.06em;
+  display:inline-flex;align-items:center;padding:4px 10px;border-radius:999px;background:var(--tint)}
+#taskKind{flex:none}
+#judgment{margin-bottom:var(--gap)}
+#judgment button{flex:1}
+#judgment button:first-child{color:var(--green)}
+#judgment button:last-child{color:var(--red)}
+#judgment button:disabled{opacity:.55}
+#study:has(#judgment:not([hidden])):not(:has(.flipped)) .ratings{display:none}
+#study:has(.flipped) #judgment{display:none}
+#study .question-cue{margin-top:12px;color:var(--soft)}
+#study .extras button{min-width:0}
+.detail-name{margin-top:12px}
+.task-history{padding-block:5px;border-block:1px solid var(--line)}
+.task-history .row{padding-block:5px;font-size:.92rem}
+#panelBody .kind-field{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.kind-field .field{width:min(60%,215px)}
+.kind-field .field select{font-weight:550}
+.extra-gap summary{color:var(--red);font-weight:550;padding-block:9px;min-height:var(--touch);font-size:.94rem}
+.extra-gap[open] summary{margin-bottom:4px}
+.ai-options{display:grid;grid-template-columns:minmax(0,1fr) minmax(118px,37%);gap:8px}
+.ai-options .choices{grid-template-columns:1.4fr 1fr;min-width:0}
+.ai-options .field select{font-size:1rem;padding-left:12px;padding-right:31px}
+.ai-options .field::after{right:14px}
+.fact-preview{overflow-wrap:anywhere}
+.fact-preview>*+*{margin-top:7px}
+.fact-preview>.rich+.rich{color:var(--soft);font-size:.96rem}
+#panelBody .fact-preview .rich{min-width:0}
+#panelBody .draft-open .fact-preview .rich{font-size:.95rem}
+#panelBody .draft-open .fact-preview .kind-label{margin-bottom:2px}
+#panelBody .entry hr{border:0;border-top:1px solid var(--line)}
+#panelBody .deck-option small{font-weight:500}
+#panelBody .deck-option{font-family:var(--sans)}
+#panelBody .deck-option small,#panelBody a.deck-option{letter-spacing:0}
+.general .backface .rich+.rich,.entry .rich+.rich{margin-top:10px;font-size:1rem;color:var(--soft)}
+.general .backface hr{border:0;border-top:1px solid var(--line);width:70%;margin-block:12px}
+.general .front .rich+.question-cue{line-height:1.5}
+.general .front .rich p{white-space:normal}
+@media(max-width:389px){
+  #modes.compact [role=radio],#panelBody .choices.compact [role=radio]{font-size:.85rem;padding-inline:0}
+  .ai-options{grid-template-columns:minmax(0,1fr) 119px;gap:6px}
+  .ai-options .choices [role=radio]{font-size:.82rem}
+  .ai-options .field select{padding-left:10px}
+  .ai-options .field::after{right:13px}
+}
+@media(max-height:695px){
+  #study:has(#spelling:not([hidden])) .face{max-height:35dvh}
+  #study:has(#spelling:not([hidden])) #card{min-height:clamp(154px,34dvh,220px)}
 }
