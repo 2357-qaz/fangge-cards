@@ -41,7 +41,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     const press = selector => mobile ? el(selector).tap() : el(selector).click();
     const noOverflow = async () => {
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth &&
-        [...document.querySelectorAll('button, input, select')].every(b => {
+        [...document.querySelectorAll('button, input, select, a[href^="#"]')].every(b => {
           const r = b.getBoundingClientRect();
           return !r.width || (r.left >= -1 && r.right <= innerWidth + 1);
         })), 'controls stay within the viewport');
@@ -57,21 +57,48 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     if (glass) {
       await el('#start[data-glass-ready]').waitFor();
       await el('.tools [data-glass-ready]').first().waitFor();
-      assert.equal(await el('[data-action=plan]').getAttribute('data-glass-tone'), colorScheme);
+      assert.equal(await el('.shortcut').first().getAttribute('data-glass-tone'),colorScheme);
+      assert.equal(await el('#tabs > canvas[aria-hidden=true]').count(), 1);
       assert.equal(await el('#modes > canvas[aria-hidden=true]').count(), 1);
       await page.evaluate(() => {
-        const group = document.querySelector('#modes');
-        new MutationObserver(() => { window.lensMoved = true; })
-          .observe(group,{attributeFilter:['data-glass-moving']});
+        for (const name of ['modes','tabs']) {
+          new MutationObserver(() => { window[name+'Moved'] = true; })
+            .observe(document.getElementById(name),{attributeFilter:['data-glass-moving']});
+        }
       });
     } else {
       assert.equal(await el('canvas').count(), 0);
     }
     await noOverflow();
-    for (const [hash, title] of [['menu','菜单'],['library','我的词库'],['pairs','易混词填空']]) {
+    const aligned = async selector => {
+      const sizes=await el(selector).evaluateAll(items=>items.map(b=>[b.offsetWidth,b.offsetHeight]));
+      assert.ok(sizes.length>=2 && sizes.every(([w,h])=>Math.abs(w-sizes[0][0])<=1 && h===sizes[0][1]),selector);
+    };
+    await aligned('.shortcut');
+    await aligned('#tabs a');
+    await aligned('#modes button');
+    await press('.tools [href="#pairs"]');
+    await el('.cloze').waitFor();
+    await aligned('.alternatives button');
+    if (glass) await el('.alternatives button[data-glass-ready]').first().waitFor();
+    await press('.alternatives button:first-child');
+    await el('#pageBody > .primary').waitFor();
+    await noOverflow();
+    await press('#pageBody > .primary');
+    await el('.alternatives button:enabled').first().waitFor();
+    for (const [hash, title] of [['plan','每日计划'],['library','我的词库'],['calendar','学习日历']]) {
       await press('.main-nav a[href="#'+hash+'"]');
       await page.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.equal(await el('dialog[open]').count(),0);
+      if (glass) {
+        await el('#'+(hash==='library'?'library':'feature')+' [data-glass-ready]').first().waitFor();
+        await page.waitForFunction(() => window.tabsMoved);
+      }
+      if (hash==='plan') await aligned('#pageBody .field,#pageBody .primary,#backupBtn');
+      if (hash==='calendar') {
+        await press('.month button:last-child');
+        await press('.month button:nth-child(2)');
+      }
       await noOverflow();
     }
     await page.goBack();
@@ -79,7 +106,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
     await el('#modes[data-selection=reverse]').waitFor();
-    if (glass) await page.waitForFunction(() => window.lensMoved);
+    if (glass) await page.waitForFunction(() => window.modesMoved);
     await el('#modes [aria-checked=true]').focus();
     await page.keyboard.press('ArrowLeft');
     await el('#modes[data-selection=read]').waitFor();
@@ -89,6 +116,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await el('#front .word').waitFor();
     assert.equal(await el('#front .word').innerText(),'intervention');
     await unrevealed();
+    await aligned('#ratings button,.extras button');
     await noOverflow();
     if (mobile) await press('#card');
     else await page.keyboard.press('Space');
@@ -122,14 +150,23 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     assert.ok(response.fromServiceWorker(), 'navigation uses the installed app shell');
     if (glass) await el('#start[data-glass-ready]').waitFor();
     assert.equal(await el('#missCount').innerText(),'1');
+    await press('#tab-library');
     assert.match(await el('#subtitle').innerText(), /已学 1 \/ 2889/);
-    await press('[data-action=errors]');
+    await press('#tab-home');
+    await press('a[href="#errors"]');
     await el('#pageBody .wordline').waitFor();
     assert.match(await el('#pageBody .wordline').first().innerText(), /intervention/);
     await noOverflow();
-    if (glass) await el('#pageBody .choices > canvas').waitFor({state:'attached'});
+    if (glass) {
+      await el('#pageBody .choices > canvas').waitFor({state:'attached'});
+      await page.evaluate(()=>{
+        const tabs=document.querySelector('#pageBody .choices');
+        new MutationObserver(()=>{window.filterMoved=true;}).observe(tabs,{attributeFilter:['data-glass-moving']});
+      });
+    }
     await press('#pageBody .choices button:last-of-type');
     await el('#pageBody [data-selection=all]').waitFor();
+    if (glass) await page.waitForFunction(()=>window.filterMoved);
     await press('#pageBody .primary');
     await el('#study').waitFor();
     assert.match(await el('#round').innerText(), /自由练习/);

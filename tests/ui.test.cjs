@@ -80,12 +80,14 @@ test('flip, double click, square review, undo, retries and free practice',async 
   assert.ok(F.get(state(),cat.ranked[0]).pending);
   await rate('know');
   const before=raw();
-  await click('#retry');await rate('know');await rate('know');
+  assert.ok($('#retry').hidden); // The same two cards would be offered twice.
+  await click('[data-action=again]');await rate('know');await rate('know');
   assert.equal(raw(),before);
   await click('#return');
-  assert.equal($('#start').textContent,'今日已完成');
+  assert.equal($('#homeTitle').textContent,'今日已完成');
+  assert.ok($('#start').hidden && !$('#extra').hidden);
   assert.equal($('#missCount').textContent,'1');
-  await click('[data-action=errors]');assert.match($('#pageBody').textContent,/intervention/);
+  await click('[href="#errors"]');assert.match($('#pageBody').textContent,/intervention/);
   await click('.main-nav a[href="#home"]');await click('#extra');
   assert.match($('#remaining').textContent,/10 \/ 10/);
   assert.equal($('#front .word').textContent,'transformation');
@@ -124,10 +126,10 @@ test('skip, undo skip, restore from search, change plan and inspect calendar',as
   await click('.main-nav a[href="#library"]');
   $('#search').value='推断';$('#search').dispatchEvent(new w.Event('input'));
   assert.match($('#books').textContent,/infer/);
-  await click('.main-nav a[href="#home"]');await click('[data-action=plan]');$('#pageBody input').value='0';
+  await click('.main-nav a[href="#home"]');await click('[href="#plan"]');$('#pageBody input').value='0';
   $('#pageBody select').value='advanced';await click(button('保存计划'));
   assert.equal($('#start').disabled,true);assert.equal(state().settings.filter,'advanced');
-  await click('[data-action=calendar]');
+  await click('[href="#calendar"]');
   assert.equal($('.forecast').childElementCount,7);
 });
 test('speech, reverse and spelling prompts hide answers until requested',async t=>{
@@ -143,7 +145,7 @@ test('speech, reverse and spelling prompts hide answers until requested',async t
 test('one cloze for each pair, retry only mistakes, no change to progress',async t=>{
   const {$,click,button,raw}=page(t);
   const before=raw(),seen=new Set();
-  await click('.main-nav a[href="#pairs"]');await click(button('开始 16 组练习'));
+  await click('.tools a[href="#pairs"]');
   for(let i=0;i<16;i++) {
     const c=cat.all.find(c=>c.cloze===$('.cloze').textContent);
     assert.ok(c);seen.add([c.w,c.pair].sort().join('-'));
@@ -160,7 +162,7 @@ test('legacy pinned before first answer, preview backup, cancel and restore',asy
   const {$,w,click,state,button}=page(t,{legacy});await flush();
   assert.deepEqual(JSON.parse(w.localStorage.getItem(F.LEGACY)),legacy);
   assert.equal(F.count(state()),1);
-  await click('.main-nav a[href="#menu"]');await click('#backupBtn');await click(button('清空当前进度'));
+  await click('.main-nav a[href="#plan"]');await click('#backupBtn');await click(button('清空当前进度'));
   await click(button('取消'));assert.equal(F.count(state()),1);
   await click(button('清空当前进度'));await click(button('确认清空'));
   assert.equal(F.count(state()),0);
@@ -185,7 +187,7 @@ test('mode and notebook radios keep one tab stop, selection and focus without gl
   assert.equal(state().settings.mode,'spell');
   await choose('#modes','Home','英译中');
   await click('#start');await rate('wrong');await click('#study .back');
-  await click('[data-action=errors]');
+  await click('[href="#errors"]');
   const search=$('#pageBody input');
   search.value='inter';search.dispatchEvent(new w.Event('input'));
   await choose('#pageBody .choices','End','全部错词 1');
@@ -193,25 +195,52 @@ test('mode and notebook radios keep one tab stop, selection and focus without gl
   assert.match($('#pageBody .wordline').textContent,/intervention/);
 });
 
-test('menu routes open full pages; direct links and hash changes work',async t=>{
-  const {$,w,click,raw}=page(t,{hash:'#calendar'});
-  assert.equal($('#featureTitle').textContent,'学习日历');
-  assert.equal(w.document.title,'学习日历 · 方格记忆卡');
+test('every route has a single entrance, and the old menu link opens settings',async t=>{
+  const {$,w,click,raw}=page(t,{hash:'#menu'});
+  assert.equal($('#featureTitle').textContent,'每日计划');
+  assert.equal($('#tabs [aria-selected=true]').hash,'#plan');
   const before=raw();
-  await click('.main-nav a[href="#menu"]');
-  const menu=[...$('#menu').querySelectorAll('a')];
-  assert.equal(menu.length,6);
-  for (const a of menu) {
-    await click(a);
-    assert.equal(w.location.hash,a.hash);
+  const routes=['home','library','calendar','plan','errors','pairs','skipped','backup'];
+  const anchors=[...w.document.querySelectorAll('a[href^="#"]')];
+  assert.deepEqual(anchors.map(a=>a.hash.slice(1)).sort(),routes.sort());
+  for (const key of ['backup','calendar','home','errors','home','pairs','library','skipped','plan']) {
+    await click('a[href="#'+key+'"]');
+    assert.equal(w.location.hash,'#'+key);
     assert.equal($('#panel').open,false);
-    assert.ok($('#pageBody').childElementCount);
-    assert.equal(w.document.activeElement,$('#featureTitle'));
-    await click('.main-nav a[href="#menu"]');
+    assert.equal($('#tabs').querySelectorAll('[aria-selected=true]').length,1);
+    assert.equal($('#tabs').querySelectorAll('[data-glass-highlight]').length,1);
+    if (!$('#feature').hidden) {
+      assert.ok($('#pageBody').childElementCount);
+      assert.equal(w.document.activeElement,$('#featureTitle'));
+    }
   }
-  w.history.replaceState(null,'','#backup');
+  w.history.replaceState(null,'','#calendar');
   w.dispatchEvent(new w.HashChangeEvent('hashchange'));
-  assert.equal(w.location.hash,'#backup');
-  assert.equal($('#featureTitle').textContent,'备份与恢复');
+  assert.equal(w.document.title,'学习日历 · 方格记忆卡');
+  assert.equal($('#tabs').dataset.selection,'calendar');
   assert.equal(before,raw());
+});
+test('tabs support arrow keys, focus and settings with glass disabled',async t=>{
+  const {w,$}=page(t);
+  for(const [key,target] of [['ArrowLeft','plan'],['Home','home'],['ArrowRight','library'],['End','plan']]) {
+    const old=$('#tabs [aria-selected=true]');
+    old.focus();
+    old.dispatchEvent(new w.KeyboardEvent('keydown',{key,bubbles:true,cancelable:true}));
+    await flush();
+    assert.equal(w.document.activeElement,$('#tab-'+target));
+    assert.equal($('#tabs').dataset.selection,target);
+    assert.equal($('#tabs').querySelectorAll('[tabindex="0"]').length,1);
+  }
+  assert.equal($('#pageBody .field input').value,'2');
+});
+test('mixed ratings still offer a separate focused retry',async t=>{
+  const {$,click,rate,raw}=page(t);
+  await click('#start');await rate('fuzzy');await rate('know');
+  assert.ok(!$('#retry').hidden);
+  const before=raw();
+  await click('#retry');
+  assert.equal($('#front .word').textContent,'intervention');
+  assert.match($('#remaining').textContent,/1 \/ 1/);
+  await rate('know');
+  assert.equal(raw(),before);
 });

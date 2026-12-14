@@ -1,6 +1,6 @@
 /* Static app shell. Keep each release atomic for offline clients. */
 const PREFIX = 'fangge-cards-';
-const CACHE = PREFIX + 'v9';
+const CACHE = PREFIX + 'v10';
 const ROOT = self.registration.scope;
 const ASSETS = ['./','./index.html','./style.css','./bank.js','./core.js','./app.js','./glass.js',
   './manifest.webmanifest','./icon-192.png','./icon-512.png','./maskable-512.png','./apple-touch-icon.png'];
