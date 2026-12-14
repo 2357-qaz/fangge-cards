@@ -16,9 +16,11 @@ const clear = {
   dark:{tintColor:'#39332c', tint:0.8, outlineColor:'#000', borderAlpha:0.21}
 };
 
+// A top-level tintColor overrides both themes. Read --glass-tint from
+// the same stylesheet that paints the fallback during a fold.
 const card = {
-  tintColor:'#fffefa', borderColor:'#684828', borderAlpha:.18, borderWidth:.8,
-  dark:{tintColor:'#342f29', tint:.8, borderColor:'#ffffff', borderAlpha:.14, outlineAlpha:0}
+  borderColor:'#684828', borderAlpha:.18, borderWidth:.8,
+  dark:{borderColor:'#ffffff', borderAlpha:.14, outlineAlpha:0}
 };
 
 function Surface({host}) {
@@ -47,6 +49,13 @@ function enhance() {
       !window.CanvasRenderingContext2D?.prototype.roundRect || !Element.prototype.animate) return;
   const simple = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)');
   const keys = new WeakMap();
+  const material = document.getElementById('seriesMaterial');
+  const wantsCard = () => {
+    if (material.hidden || document.querySelector('#books [data-folding]')) return false;
+    const height = material.clientHeight;
+    return height > 0 && height <= 1024;
+  };
+  let showingCard = false;
   let root, count = 0, warming;
   // GlassLens UI's Sweep demo · center / ocean. The app has already
   // committed the plan. Only the change of page belongs to the renderer.
@@ -88,10 +97,10 @@ function enhance() {
     });
     // Let CSS frost the same face during a fold or for multi-screen lists.
     // Avoid reallocating a 2x WebGL texture every frame as the rows move.
-    const mount = document.querySelector('#library:is(:not([hidden]),[data-leaving]) #seriesMaterial:not([hidden])');
-    if (mount && !document.querySelector('#books [data-folding]') && mount.clientHeight<=1024) {
+    showingCard = wantsCard();
+    if (showingCard) {
       surfaces.push(createPortal(
-        <GlassCard className="series-card" tint={.68} blur={6} optics={card} />, mount, 'series'
+        <GlassCard className="series-card" tint={.68} blur={6} optics={card} />, material, 'series'
       ));
     }
     root.render(surfaces);
@@ -115,7 +124,12 @@ function enhance() {
   for (const body of document.querySelectorAll('#books, #pageBody, #panelBody')) {
     changes.observe(body, {childList:true, subtree:true, attributeFilter:['data-selection','data-folding','open']});
   }
-  observer.observe(document.querySelector('#seriesMaterial'), {attributeFilter:['hidden']});
+  observer.observe(material, {attributeFilter:['hidden']});
+  // WebKit can report the previous height when a fold finishes. Reconcile
+  // after layout only if the choice of glass or CSS has actually changed.
+  new ResizeObserver(() => {
+    if (root && showingCard !== wantsCard()) render();
+  }).observe(material);
   observer.observe(document.querySelector('#deckBar'), {attributeFilter:['data-droplet']});
   observer.observe(document.querySelector('#panel'), {attributeFilter:['open']});
   simple.addEventListener('change', render);

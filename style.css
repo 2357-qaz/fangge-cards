@@ -235,13 +235,19 @@ option{background:var(--page);color:var(--ink)}
 #seriesMaterial,.series-card,.series-card>span{
   position:absolute;inset:0;pointer-events:none;border-radius:inherit
 }
-#seriesMaterial{z-index:-1;border-radius:var(--radius);box-shadow:var(--shade)}
+#seriesMaterial{--glass-tint:var(--page);z-index:-1;border-radius:var(--radius);box-shadow:var(--shade)}
 #seriesMaterial:not(:has([data-glass-ready])){
-  background:color-mix(in srgb,var(--page) 68%,transparent);
+  background:color-mix(in srgb,var(--glass-tint) 68%,transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 72%,transparent),var(--shade);
   -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)
 }
 .series-card>span{box-shadow:none!important}
+/* The OS can recolor the text before WebGL paints its next frame. Cover
+   that stale frame with the current paper, without hiding the canvas. */
+.series-card::after{position:absolute;inset:0;border-radius:inherit;background:var(--glass-tint)}
+@media(prefers-color-scheme:dark){.series-card[data-glass-tone=light]::after{content:""}}
+@media(prefers-color-scheme:light){.series-card[data-glass-tone=dark]::after{content:""}}
+#books .series :is(summary,.deck){transition-property:scale}
 .series{--pad:19px;overflow-anchor:none}
 .series+.series{border-top:1px solid color-mix(in srgb,var(--line) 78%,transparent)}
 .series summary{

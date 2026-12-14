@@ -219,9 +219,20 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       return picker.right<=search.left+1 && Math.abs(search.right-add.left)<=1 && search.width>=44 && add.width>=44;
     }),'the picker leaves two adjacent actions on the right');
     assert.equal(await el('#books .paper,#books [data-glass-host]').count(),0);
+    // The shared card has its own tint, independent of the deck picker.
+    // Verify the painted surface too, including a live system theme switch.
+    const seriesTone = async scheme => {
+      const card = el(`#seriesMaterial [data-glass-ready][data-glass-tone="${scheme}"] canvas`);
+      await card.waitFor();
+      const brightness = await card.evaluate(c => {
+        const [r,g,b] = c.getContext('2d').getImageData(c.width/2,c.height/2,1,1).data;
+        return (r+g+b)/3;
+      });
+      assert.ok(scheme==='dark' ? brightness<90 : brightness>190, 'card surface follows '+scheme);
+    };
     if(glass) {
       await el('#deckBar[data-glass-ready]').waitFor();
-      await el('#seriesMaterial [data-glass-ready]').waitFor();
+      await seriesTone(colorScheme);
       assert.equal(await el('#bookFrame canvas').count(),1);
     }
     await press('#newDeck');
@@ -271,7 +282,18 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await page.waitForFunction(()=>document.querySelector('#books details').open &&
       !document.querySelector('.series-body').getAnimations().length);
     assert.equal(await el('#books details:first-child .deck:visible').count(),5);
-    if(glass) await el('#seriesMaterial [data-glass-ready]').waitFor();
+    if(glass) {
+      await seriesTone(colorScheme);
+      const second = '#books details:nth-child(2) summary';
+      await press(second);
+      await page.waitForFunction(()=>document.querySelectorAll('#books details[open]:not([data-folding])').length===2);
+      for (const scheme of [colorScheme==='dark'?'light':'dark',colorScheme]) {
+        await page.emulateMedia({colorScheme:scheme});
+        await seriesTone(scheme);
+      }
+      await press(second);
+      await page.waitForFunction(()=>!document.querySelector('#books details:nth-child(2)[open]'));
+    }
     await press('#books details:first-child summary');
     await page.waitForFunction(()=>!document.querySelector('#books details').open);
     await el('#books details:last-child summary').press('Enter');
@@ -282,6 +304,14 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     assert.ok(await el('#seriesMaterial').isVisible());
     await el('#books details:last-child summary').press('Space');
     await page.waitForFunction(()=>!document.querySelector('#books details:last-child').open);
+    if (glass) {
+      await seriesTone(colorScheme);
+      // Exercise a delayed layout change without another details toggle.
+      await el('#books').evaluate(n=>n.style.minHeight='1200px');
+      await el('#bookFrame canvas').waitFor({state:'detached'});
+      await el('#books').evaluate(n=>n.style.removeProperty('min-height'));
+      await seriesTone(colorScheme);
+    }
     await noOverflow();
     await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
