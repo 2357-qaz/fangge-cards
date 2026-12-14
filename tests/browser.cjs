@@ -108,6 +108,8 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
           animated:live.getAnimations().length>0,
           enter:start?.transform, exit:end?.transform, masked:!!start?.maskImage,
           width:live.offsetWidth,
+          spectrum:!!document.querySelector('.plan-wave'),
+          outline:!!document.querySelector('#outgoing #backupBtn .plan-rim'),
           duration:live.getAnimations().at(-1)?.effect.getTiming().duration,
           waveDuration:document.querySelector('.tap-wave')?.getAnimations()[0]?.effect.getTiming().duration
         };
@@ -123,7 +125,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     assert.deepEqual(sample.samples.map(s=>s.live),['library','feature','feature','feature','feature','home']);
     assert.ok(sample.samples.every(s=>s.active===1));
     if (variant==='reduce') {
-      assert.ok(sample.samples.every(s=>!s.wave && !s.animated && s.off===0));
+      assert.ok(sample.samples.every(s=>!s.wave && !s.animated && !s.outline && s.off===0));
     } else {
       assert.ok(sample.samples.every(s=>s.off===1 && s.inert && s.animated));
       assert.equal(sample.samples[2].old,'outgoing');
@@ -136,8 +138,9 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       }
       if (sample.supportsWave) {
         assert.deepEqual(sample.samples.map(s=>s.wave),[false,false,false,true,false,false]);
-        assert.deepEqual(sample.samples.map(s=>s.duration),[375,375,375,437.5,356.25,375]);
-        assert.equal(sample.samples[3].waveDuration,412.5);
+        assert.deepEqual(sample.samples.map(s=>s.duration),[375,375,375,600,356.25,375]);
+        assert.equal(sample.samples[3].waveDuration,475);
+        assert.ok(sample.samples[3].spectrum && sample.samples[3].outline);
       }
     }
     await page.waitForFunction(()=>!document.querySelector('[data-leaving],.tap-wave,#outgoing .page-body > *,#app > section[inert]'));
@@ -173,7 +176,29 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
         await el('#'+(hash==='library'?'library':'feature')+' [data-glass-ready]').first().waitFor();
         await page.waitForFunction(() => window.tabsMoved);
       }
-      if (hash==='plan') await aligned('#pageBody .field,#pageBody .primary,#backupBtn');
+      if (hash==='plan') {
+        await settled();
+        await aligned('#savePlan,#backupBtn');
+        assert.equal(await el('.plan-row canvas,.plan-row .t-reel').count(),0);
+        await press('.plan-row summary');
+        await page.waitForFunction(()=>document.querySelector('.plan-row details[open]:not([data-folding]) .t-reel'));
+        await aligned('.plan-row .field');
+        const field=el('.plan-drum input');
+        const start=Number(await field.inputValue());
+        await press('.stepper .step:last-child');
+        assert.equal(Number(await field.inputValue()),start+1);
+        await el('.plan-digits[data-reel="'+(start+1)+'"] .t-reel').waitFor();
+        const r=await field.boundingBox();
+        await page.mouse.move(r.x+r.width/2,r.y+r.height/2);
+        await page.mouse.down();
+        await page.mouse.move(r.x+r.width/2,r.y+r.height/2+36,{steps:4});
+        await page.mouse.up();
+        assert.equal(Number(await field.inputValue()),start-2);
+        await field.fill(String(start));
+        await field.press('Enter');
+        await press('.plan-row summary');
+        await page.waitForFunction(()=>!document.querySelector('.plan-row details[open],.plan-row canvas,.plan-row .t-reel'));
+      }
       if (hash==='calendar') {
         await press('.month button:last-child');
         await press('.month button:nth-child(2)');
@@ -343,6 +368,22 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await page.reload();
     await el('#pageBody .wordline').first().waitFor();
     if (!glass) assert.equal(await el('canvas').count(),0);
+    // Save is asynchronous. Even when storage responds immediately, both
+    // the button light and the expanding wave should be present together.
+    await press('#tab-plan');
+    await settled();
+    await page.evaluate(()=>{
+      const listener=new MutationObserver(()=>{
+        if (document.querySelector('.plan-wave') && document.querySelector('#outgoing #savePlan .plan-rim'))
+          window.sawSaveWave=true;
+      });
+      listener.observe(document.body,{childList:true,subtree:true});
+    });
+    await el('#savePlan').press('Enter');
+    await el('#tab-home[aria-selected=true]').waitFor();
+    await settled();
+    assert.equal(await page.evaluate(()=>!!window.sawSaveWave),variant!=='reduce' && sample.supportsWave);
+    assert.equal(await el('.plan-wave,.plan-light,[data-leaving]').count(),0);
     assert.deepEqual(errors, []);
     console.log('PASS', browser.browserType().name(), width, height, colorScheme, variant);
   } finally { unavailable = false; await context.close(); }

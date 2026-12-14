@@ -18,6 +18,7 @@
 <script defer src="core.js"></script>
 <script defer src="content.js"></script>
 <script defer src="workshop.js"></script>
+<script defer src="plan.js"></script>
 <script defer src="app.js"></script>
 <script defer src="glass.js"></script>
 </head>
@@ -163,6 +164,7 @@
       <div id="results" data-glass-skip></div><div id="reviewGrid" data-glass-skip class="squares"></div>
       <p id="dueLine" data-glass-skip></p>
     </section>
+    <button data-glass-host id="nextDeck" class="primary" data-action="nextDeck" hidden><span></span></button>
     <button data-glass-host id="retry" class="primary" data-action="retry"><span id="retryLabel">只练红灰格</span></button>
     <div class="row actions"><button data-glass-host data-action="again" class="outline">再练本轮</button><button data-glass-host data-action="home" id="return" class="outline"><span id="returnLabel">返回首页</span></button></div>
     <button data-glass-host data-action="undo" id="endUndo" class="link">撤销上一次</button>
