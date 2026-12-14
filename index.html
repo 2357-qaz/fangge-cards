@@ -27,84 +27,41 @@
   <symbol id="i-sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3Zm13-1q4 4 0 8m3-11q6 7 0 14"/></symbol>
   <symbol id="i-plan" viewBox="0 0 24 24"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h5m4 0h9"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
-  <symbol id="i-home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h14V10m-10 10v-6h6v6"/></symbol>
-  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 12h16M12 4v16"/></symbol>
-  <symbol id="i-more" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
-  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m14 5 5 5M4 20l5-1L21 7l-5-5L4 14z"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="m8 4-5 5 5 5M4 9h11a5.5 5.5 0 0 1 0 11h-5"/></symbol>
 </svg>
 <main id="app">
   <div id="warning" data-glass-skip role="alert" hidden><span></span><button data-action="backup">备份与恢复</button></div>
-  <header id="shell" class="mast">
-    <a href="#home" class="brand"><span class="seal" aria-hidden="true">记</span><span>方格记忆卡<small>六级词汇手账</small></span></a>
-    <nav class="main-nav" aria-label="主导航" data-glass-skip>
-      <a href="#home"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>首页</a>
-      <a href="#library"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg>词库</a>
-      <a href="#pairs"><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg>练习</a>
-      <a href="#menu"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg>菜单</a>
+  <section id="home">
+    <header class="mast">
+      <div class="brand"><span class="seal" aria-hidden="true">记</span><div><h1>方格记忆卡</h1><p id="subtitle" data-glass-skip></p></div></div>
+      <button data-glass-host data-action="backup" class="quiet" id="backupBtn"><svg aria-hidden="true" class="icon"><use href="#i-box"/></svg>备份</button>
+    </header>
+    <section class="today paper">
+      <div class="row">
+        <h2>今日任务</h2>
+        <button data-glass-host class="link" data-action="plan"><svg class="icon"><use href="#i-plan"/></svg>计划</button>
+      </div>
+      <div id="summary" data-glass-skip class="row"></div>
+      <div id="dailyGrid" data-glass-skip aria-hidden="true"></div>
+      <p id="detail" data-glass-skip></p>
+      <div id="modes" class="choices" aria-label="学习方式" role="radiogroup"></div>
+      <div class="row actions">
+        <button data-glass-host id="start" class="primary" data-action="start"><span id="startLabel">开始学习</span><svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button>
+        <button data-glass-host id="extra" class="outline" data-action="extra" hidden><span id="extraLabel">加新词</span></button>
+      </div>
+    </section>
+    <nav class="tools" aria-label="学习工具">
+      <button data-glass-host class="paper" data-action="errors"><svg class="icon"><use href="#i-book"/></svg>错词本 <span id="missCount"></span></button>
+      <button data-glass-host class="paper" data-action="calendar"><svg class="icon"><use href="#i-calendar"/></svg>学习日历</button>
     </nav>
-  </header>
-  <section id="home" class="screen">
-    <header class="screen-heading">
-      <p class="eyebrow">今日手账 <span id="ledgerDate"></span></p><h1 id="homeTitle" tabindex="-1">今天，记几格。</h1>
-      <p id="subtitle">六级词汇</p>
-    </header>
-    <div class="dashboard">
-      <section class="today paper" aria-labelledby="todayTitle">
-        <div class="row">
-          <h2 id="todayTitle">今日任务</h2>
-          <button data-glass-host class="link" data-action="plan"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg>每日计划</button>
-        </div>
-        <div id="summary" data-glass-skip class="row"></div>
-        <div id="dailyGrid" data-glass-skip aria-hidden="true"></div>
-        <p id="detail" data-glass-skip></p>
-        <p class="mode-caption">学习方式</p>
-        <div id="modes" class="choices" aria-label="学习方式" role="radiogroup"></div>
-        <div class="row actions">
-          <button data-glass-host id="start" class="primary" data-action="start"><span id="startLabel">开始学习</span><svg aria-hidden="true" class="icon"><use href="#i-arrow"/></svg></button>
-          <button data-glass-host id="extra" class="outline" data-action="extra" hidden><span id="extraLabel">加新词</span></button>
-        </div>
-      </section>
-      <section class="dashboard-links" aria-labelledby="quickTitle">
-        <h2 id="quickTitle">翻到下一页</h2>
-        <div class="tools">
-          <button data-glass-host class="paper shortcut" data-action="errors"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>错词本<small>回看错词，自由加练</small></span><span id="missCount"></span></button>
-          <button data-glass-host class="paper shortcut" data-action="calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span>学习日历<small>每日记录与未来七天</small></span><span aria-hidden="true">›</span></button>
-        </div>
-      </section>
-    </div>
-  </section>
-  <section id="library" class="screen" hidden>
-    <header class="screen-heading">
-      <p class="eyebrow">词汇档案</p><h1 id="libraryTitle" tabindex="-1">我的词库</h1>
-      <p>搜索释义，或按组学习。熟词可以跳过，也能随时恢复。</p>
-    </header>
-    <div class="row library-tools"><label class="search" data-glass-skip><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><input type="search" id="search" aria-label="搜索单词或释义" placeholder="搜索单词或释义" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
-    <button data-glass-host class="link" data-action="skipped" id="skippedBtn"><span id="skippedBtnLabel">已跳过</span></button></div>
+    <div class="row book-title"><h2>我的词库</h2><button data-glass-host class="link" data-action="skipped" id="skippedBtn"><span id="skippedBtnLabel">已跳过</span></button></div>
+    <label class="search" data-glass-skip><svg class="icon"><use href="#i-search"/></svg><input type="search" id="search" aria-label="搜索单词或释义" placeholder="搜索单词或释义" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+    <button data-glass-host data-action="pairs" class="paper drill">易混词填空<small>16 组 · 专项练习 ›</small></button>
     <div id="books" data-glass-skip></div>
-  </section>
-  <section id="menu" class="screen" hidden>
-    <header class="screen-heading"><p class="eyebrow">手账目录</p><h1 id="menuTitle" tabindex="-1">菜单</h1><p>学习工具和本机进度，都从这里进入。</p></header>
-    <div class="menu-groups">
-      <section class="paper menu-group"><h2>学习</h2>
-        <a href="#errors"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span>错词本<small>待巩固与历史错词</small></span></a>
-        <a href="#pairs"><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg><span>易混词填空<small>16 组词，自由练习</small></span></a>
-        <a href="#calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"/></svg><span>学习日历<small>查记录和复习排期</small></span></a>
-      </section>
-      <section class="paper menu-group"><h2>管理</h2>
-        <a href="#plan"><svg class="icon" aria-hidden="true"><use href="#i-plan"/></svg><span>每日计划<small>新词数量和学习范围</small></span></a>
-        <a href="#skipped"><svg class="icon" aria-hidden="true"><use href="#i-book"/></svg><span>已跳过的熟词<small>查看或恢复学习</small></span></a>
-        <a href="#backup" id="backupBtn"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg><span>备份与恢复<small>导入、导出与本机快照</small></span></a>
-      </section>
-    </div>
-  </section>
-  <section id="feature" class="screen" hidden>
-    <header class="screen-heading"><p class="eyebrow" id="featureLabel"></p><h1 id="featureTitle" tabindex="-1"></h1><p id="featureIntro"></p></header>
-    <div id="pageBody" class="paper" data-glass-skip></div>
   </section>
   <section id="study" hidden>
     <header class="row">
-      <button data-glass-host class="back quiet" data-action="home"><span id="studyReturnLabel">‹ 首页</span></button>
+      <button data-glass-host class="back quiet" data-action="home">‹ 词库</button>
       <h2 id="deckTitle"></h2>
       <button data-glass-host id="undo" class="link" data-action="undo"><svg class="icon"><use href="#i-undo"/></svg>撤销</button>
     </header>
@@ -142,7 +99,7 @@
       <p id="dueLine" data-glass-skip></p>
     </section>
     <button data-glass-host id="retry" class="primary" data-action="retry"><span id="retryLabel">只练红灰格</span></button>
-    <div class="row actions"><button data-glass-host data-action="again" class="outline">再练本轮</button><button data-glass-host data-action="home" id="return" class="outline">返回首页</button></div>
+    <div class="row actions"><button data-glass-host data-action="again" class="outline">再练本轮</button><button data-glass-host data-action="home" id="return" class="outline">返回词库</button></div>
     <button data-glass-host data-action="undo" id="endUndo" class="link">撤销上一次</button>
   </section>
 </main>

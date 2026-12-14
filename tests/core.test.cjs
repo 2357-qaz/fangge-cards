@@ -173,7 +173,7 @@ test('offline installer includes every asset and excludes unrelated caches',asyn
   for(const k of ['install','activate']){let work;handlers[k]({waitUntil:p=>work=p});await work;}
   for(const url of assets)assert.ok(fs.existsSync(path.join(__dirname,'..',url.split('/').pop()||'index.html')));
   for(const file of ['bank.js','app.js','core.js','style.css','glass.js'])assert.ok(assets.includes(self.registration.scope+file));
-  assert.deepEqual(removed,['fangge-cards-v5','fangge-cards-v6','fangge-cards-v7','fangge-cards-v8']);
+  assert.deepEqual(removed,['fangge-cards-v5','fangge-cards-v6','fangge-cards-v7']);
 });
 test('offline navigation and dependencies resolve from the app cache alone',async()=>{
   const events={},base='https://example.test/fangge-cards/';
@@ -187,7 +187,7 @@ test('offline navigation and dependencies resolve from the app cache alone',asyn
     const url=base+file;
     map.set(url,fs.readFileSync(path.join(__dirname,'..',file||'index.html'),'utf8'));
     let handled;
-    events.fetch({request:new Request(url+'?pwa=1#calendar'),respondWith:p=>handled=p});
+    events.fetch({request:new Request(url+'?pwa=1'),respondWith:p=>handled=p});
     assert.equal(await handled,map.get(url));
   }
   events.fetch({request:new Request('https://example.test/other/'),respondWith:()=>assert.fail('unrelated scope')});
