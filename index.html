@@ -87,15 +87,15 @@
     </header>
     <div id="deckBar" role="group" aria-label="卡组与搜索" data-glass-host data-droplet="merged">
       <div class="deck-field">
-        <button id="searchToggle" aria-label="搜索卡组或卡片" title="搜索卡组或卡片" aria-expanded="false" aria-controls="search">
-          <svg class="icon magnifier" aria-hidden="true"><use href="#i-search"/></svg>
-          <svg class="icon back-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
-        </button>
         <span class="field picker" id="deckCaption">
           <span id="libraryDeck" aria-hidden="true"></span>
           <span id="subtitle" aria-hidden="true"><span class="studied-label">已学 </span><span id="deckCount"></span></span>
           <select id="libraryPicker" aria-label="切换卡组"></select>
         </span>
+        <button id="searchToggle" aria-label="搜索卡组或卡片" title="搜索卡组或卡片" aria-expanded="false" aria-controls="search">
+          <svg class="icon magnifier" aria-hidden="true"><use href="#i-search"/></svg>
+          <svg class="icon back-arrow" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+        </button>
         <input type="search" id="search" aria-label="搜索卡组或本组卡片" aria-controls="books" placeholder="综合搜索" autocomplete="off" autocapitalize="off" spellcheck="false" hidden>
       </div>
       <button data-glass-drop data-scope="decks" aria-label="只搜卡组" title="只搜卡组" aria-pressed="false" inert>
@@ -113,14 +113,17 @@
       <button data-glass-host class="outline" data-action="importCards">批量导入</button>
       <button data-glass-host class="outline" data-action="manageDeck" aria-label="管理卡组">•••</button>
     </div>
-    <div id="books" data-glass-skip></div>
+    <div id="bookFrame">
+      <div id="seriesMaterial" hidden aria-hidden="true"></div>
+      <div id="books" data-glass-skip></div>
+    </div>
   </section>
   <section id="feature" class="screen" role="tabpanel" hidden>
-    <header class="screen-heading"><h1 id="featureTitle" tabindex="-1"></h1><span id="featureDeck"></span></header>
+    <header class="screen-heading"><h1 id="featureTitle" tabindex="-1"></h1><span id="featureDeck" class="feature-deck"></span></header>
     <div id="pageBody" class="paper page-body"></div>
   </section>
   <div id="outgoing" class="screen" hidden inert aria-hidden="true" data-glass-skip>
-    <header class="screen-heading"><h1></h1></header>
+    <header class="screen-heading"><h1></h1><span class="feature-deck"></span></header>
     <div class="paper page-body"></div>
   </div>
   <section id="study" hidden>
@@ -166,7 +169,12 @@
   </section>
 </main>
 <dialog id="panel" aria-labelledby="panelTitle">
-  <header class="row"><h2 id="panelTitle"></h2><button data-glass-host type="button" class="quiet close" data-action="close" aria-label="关闭">×</button></header>
+  <header class="row">
+    <h2 id="panelTitle" tabindex="-1" autofocus></h2>
+    <button data-glass-host type="button" class="quiet close" data-action="close" aria-label="关闭">
+      <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+  </header>
   <div id="panelBody"></div>
 </dialog>
 <div id="toast" data-glass-skip role="status" hidden></div>

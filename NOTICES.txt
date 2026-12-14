@@ -96,7 +96,7 @@ TOKENISTIC | definition in the Cambridge English Dictionary (https://dictionary.
 How to pronounce MALADAPTIVE in English (https://dictionary.cambridge.org/us/pronunciation/english/maladaptive)
 How to pronounce COUNTERINTUITIVE in English (https://dictionary.cambridge.org/us/pronunciation/english/counterintuitive)
 
-Liquid Glass UI (GlassLens, GlassLayer, engine, dom-snapshot)
+Liquid Glass UI (GlassLens, GlassLayer, GlassCard, engine, dom-snapshot)
 https://github.com/bilalgursen/liquid-glass/tree/ce60ac1563d41a28db965233eeb793e6608b7774
 
 MIT License

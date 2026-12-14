@@ -85,7 +85,7 @@ option{background:var(--page);color:var(--ink)}
   transition:transform .32s cubic-bezier(.24,.76,.26,1),color var(--motion)
 }
 .field:has(select)::after{position:absolute;right:19px;color:var(--soft)}
-:is(.field:has(select:open))::after,.series[open]:not([data-closing]) summary::after{
+:is(.field:has(select:open))::after,.series[open]:not([data-folding=close]) summary::after{
   transform:translateY(2px) rotate(225deg);color:var(--red)
 }
 .field:has(select:focus-visible)::after{color:var(--red)}
@@ -154,10 +154,13 @@ option{background:var(--page);color:var(--ink)}
 #deckBar[data-searching]{--room:calc(3 * var(--control))}
 #deckBar[data-droplet=apart]{--room:calc(3 * var(--step))}
 #deckBar[data-droplet=apart]::before{right:var(--room)}
-.deck-field{display:flex;align-items:stretch;right:var(--room);
-  transition:right .3s cubic-bezier(.2,.8,.2,1)}
-#deckCaption{position:relative;min-width:0;flex:1;padding:0 36px 0 2px;gap:8px;justify-content:space-between;border-radius:999px}
-#deckCaption::after{right:14px}
+.deck-field{display:flex;align-items:stretch;right:var(--room)}
+/* Let the input shrink alongside the drops. On return, give the name its
+   final width immediately so it never ellipsizes mid-transition. */
+#deckBar[data-searching] .deck-field{transition:right .3s cubic-bezier(.2,.8,.2,1)}
+#deckBar:not([data-searching]) .deck-field{animation:fade .2s ease-out}
+#deckCaption{position:relative;min-width:0;flex:1;padding:0 31px 0 17px;gap:6px;justify-content:space-between;border-radius:999px}
+#deckCaption::after{right:13px}
 #deckCaption:focus-within{outline:0}
 #deckBar:has(#libraryPicker:focus-visible)::after{
   content:"";position:absolute;inset:-3px;outline:2px solid var(--red);border-radius:inherit;pointer-events:none
@@ -166,15 +169,16 @@ option{background:var(--page);color:var(--ink)}
 #deckBar button{padding:0;min-height:var(--touch);width:var(--control);height:var(--control);
   flex:none;border-radius:50%;color:var(--ink);touch-action:manipulation}
 #deckBar .icon{width:21px;height:21px}
-#deckBar #searchToggle{color:var(--soft)}
+#deckBar #searchToggle{position:relative;color:var(--soft)}
 #deckBar #newDeck{color:var(--red)}
 #newDeck .icon{width:23px;height:23px;stroke-width:2}
-#deckBar:not([data-searching]) #newDeck::after{
+#deckBar:not([data-searching]) #searchToggle::after{
   content:"";height:42%;width:1px;background:var(--line);position:absolute;left:0;top:29%
 }
 #deckBar:not([data-searching]) [data-scope]{opacity:0;pointer-events:none}
-#searchToggle .icon{position:absolute;transition:opacity var(--motion),transform var(--motion)}
-#deckBar:not([data-searching]) .back-arrow,#deckBar[data-searching] .magnifier{opacity:0;transform:rotate(-50deg) scale(.5)}
+#searchToggle .icon{position:absolute;animation:search-icon var(--motion)}
+#deckBar:not([data-searching]) .back-arrow,#deckBar[data-searching] .magnifier{display:none}
+@keyframes search-icon{from{opacity:0;transform:rotate(-45deg) scale(.65)}}
 #deckBar [data-glass-drop]{position:absolute;top:0;right:0;isolation:isolate}
 #deckBar [data-scope=cards]{right:var(--step)}
 #deckBar [data-scope=decks]{right:calc(2 * var(--step))}
@@ -209,25 +213,43 @@ option{background:var(--page);color:var(--ink)}
 .found-deck small{margin-top:0;white-space:nowrap}
 .found-deck[aria-current] b{color:var(--red)}
 .found-deck[aria-current] b::before{content:"✓";font:600 .9em var(--sans);margin-right:7px}
+@media (max-width:409px){
+  #deckBar:not([data-searching]) #searchToggle{width:var(--touch)}
+  #deckCaption{padding-inline:14px 28px}
+  #deckCaption::after{right:11px}
+  #deckCaption #subtitle{font-size:.84rem}
+}
 @media (max-width:389px){
   #deckCaption #subtitle .studied-label{display:none}
 }
 @media (max-width:374px){
-  #deckCaption{padding-right:27px;gap:5px}
+  #deckCaption{padding-inline:12px 25px;gap:4px}
   #deckCaption::after{right:10px}
   #deckCaption #subtitle{font-size:.785rem}
   #deckCaption #libraryDeck{font-size:.93rem}
   #deckBar .deck-field input{padding-right:4px}
   #deckBar #searchToggle{width:var(--touch)}
 }
-.series{--pad:18px;--radius:26px;margin-bottom:var(--gap);overflow-anchor:none;
-  transition:border-color var(--motion),box-shadow var(--motion),border-radius var(--motion)}
-.series[open]:not([data-closing]){border-radius:20px;box-shadow:0 10px 28px -17px #39270d38}
+/* The three sections share a single rounded edge, shadow and glass face. */
+#bookFrame{position:relative;isolation:isolate}
+#seriesMaterial,.series-card,.series-card>span{
+  position:absolute;inset:0;pointer-events:none;border-radius:inherit
+}
+#seriesMaterial{z-index:-1;border-radius:var(--radius);box-shadow:var(--shade)}
+#seriesMaterial:not(:has([data-glass-ready])){
+  background:color-mix(in srgb,var(--page) 68%,transparent);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 72%,transparent),var(--shade);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)
+}
+.series-card>span{box-shadow:none!important}
+.series{--pad:19px;overflow-anchor:none}
+.series+.series{border-top:1px solid color-mix(in srgb,var(--line) 78%,transparent)}
 .series summary{
   list-style:none;display:flex;align-items:center;gap:12px;font-weight:600;
   min-height:calc(var(--control) + 6px);padding:10px calc(var(--pad) + 2px) 10px var(--pad);
-  border-radius:26px;user-select:none;-webkit-user-select:none;
+  border-radius:12px;user-select:none;-webkit-user-select:none;
 }
+.series summary:focus-visible{outline-offset:-4px}
 .series summary::-webkit-details-marker{display:none}
 .series summary::after{color:var(--soft);margin-left:2px}
 .series-name{min-width:0}
@@ -237,8 +259,8 @@ option{background:var(--page);color:var(--ink)}
   background:linear-gradient(to right,var(--stamp) var(--progress),var(--line) var(--progress))}
 .series-body{overflow:clip}
 .series-body::after{content:"";display:block;height:5px}
-.series-body .deck{width:calc(100% - 2 * var(--pad));padding:10px 0;margin:auto;min-height:62px}
-.series-body .deck:first-child{border-color:transparent}
+.series-body .deck{width:calc(100% - 2 * var(--pad));padding:10px 0;margin:auto;min-height:62px;
+  border-color:color-mix(in srgb,var(--line) 66%,transparent)}
 .series-body .deck b{font:600 1rem/1.35 var(--sans)}
 .series-body .deck small{margin-top:2px;font-size:.835rem}
 .deck-state{flex:none;display:inline-flex;align-items:center;gap:9px;font-size:.89rem;font-weight:500}
@@ -326,8 +348,8 @@ kbd{font:.75rem var(--sans);border:1px solid var(--line);padding:1px 5px;color:v
 /* Active deck and authoring controls. The two tabs share the same picker. */
 .task-head{justify-content:space-between;gap:10px}
 #homeTitle,#subtitle{flex:none;white-space:nowrap}
-#featureDeck{color:var(--soft);max-width:46%;font-size:.94rem}
-#scope,#libraryDeck,#featureDeck,#panelBody .outline>span:not([data-glass-highlight]){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.feature-deck{color:var(--soft);max-width:46%;font-size:.94rem}
+#scope,#libraryDeck,.feature-deck,#panelBody .outline>span:not([data-glass-highlight]){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* Native menus show name and progress. The field shows the name alone. */
 .field.picker{padding:8px 40px 8px 16px;font-weight:550;line-height:1.35}
 .field.picker>select{position:absolute;inset:0;opacity:0;height:100%;z-index:1;touch-action:manipulation}
@@ -398,13 +420,17 @@ textarea::placeholder{color:var(--soft)}
   .series-body .deck small,.deck-state{font-size:.8rem}
   #scope{font-size:.86rem}
   #authorTools button{font-size:.93rem}
-  #featureDeck{max-width:40%}
+  .feature-deck{max-width:40%}
 }
 
 dialog{max-height:min(88dvh,820px);width:min(calc(100% - 26px),522px);background:var(--page);color:var(--ink);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 22px 76px #24160538;padding:0;overscroll-behavior:contain}
 dialog::backdrop{background:#21190f52}
 dialog>header{overflow:clip;padding:10px 18px 8px 20px;background:var(--page);position:sticky;top:0;z-index:1;border-bottom:1px solid var(--line)}
-#panel .close{font-size:1.45rem;width:var(--touch);min-height:var(--touch);padding:0}
+#panelTitle:focus{outline:0}
+#panel .close{flex:none;width:var(--touch);height:var(--touch);padding:0}
+#panel .close .icon{width:20px;height:20px;stroke-width:2.4}
+#panel button[data-glass-host]{transition:scale var(--motion)}
+#panel button[data-glass-host]:enabled:active{scale:.975}
 #panelBody{overflow:clip;padding:18px 20px 22px}
 #panelBody>*+*{margin-top:14px}
 #panelBody>p{font-size:.94rem;line-height:1.65}
@@ -507,9 +533,11 @@ dialog[open]::backdrop{animation:fade var(--motion)}
 }
 @media(prefers-reduced-transparency:reduce){
   .main-nav{background:var(--rail);backdrop-filter:none}
+  #seriesMaterial:not(:has([data-glass-ready])){background:var(--page);-webkit-backdrop-filter:none;backdrop-filter:none}
 }
 @media(prefers-reduced-motion:reduce){
   :is(button,a,summary):active{scale:none!important}
   .series summary::after,.field:has(select)::after{transition:none}
+  #deckBar,#deckBar *{transition:none!important;animation:none!important}
   *,*::backdrop{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-delay:0s!important}
 }
