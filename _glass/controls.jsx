@@ -16,9 +16,11 @@ const clear = {
   dark:{tintColor:'#39332c', tint:0.8, outlineColor:'#000', borderAlpha:0.21}
 };
 
+// A top-level tintColor overrides both themes. Read --glass-tint from
+// the same stylesheet that paints the fallback during a fold.
 const card = {
-  tintColor:'#fffefa', borderColor:'#684828', borderAlpha:.18, borderWidth:.8,
-  dark:{tintColor:'#342f29', tint:.8, borderColor:'#ffffff', borderAlpha:.14, outlineAlpha:0}
+  borderColor:'#684828', borderAlpha:.18, borderWidth:.8,
+  dark:{borderColor:'#ffffff', borderAlpha:.14, outlineAlpha:0}
 };
 
 function Surface({host}) {
