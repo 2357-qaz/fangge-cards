@@ -57,7 +57,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     if (glass) {
       await el('#start[data-glass-ready]').waitFor();
       await el('.tools [data-glass-ready]').first().waitFor();
-      assert.equal(await el('#backupBtn').getAttribute('data-glass-tone'), colorScheme);
+      assert.equal(await el('[data-action=plan]').getAttribute('data-glass-tone'), colorScheme);
       assert.equal(await el('#modes > canvas[aria-hidden=true]').count(), 1);
       await page.evaluate(() => {
         const group = document.querySelector('#modes');
@@ -68,6 +68,15 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       assert.equal(await el('canvas').count(), 0);
     }
     await noOverflow();
+    for (const [hash, title] of [['menu','菜单'],['library','我的词库'],['pairs','易混词填空']]) {
+      await press('.main-nav a[href="#'+hash+'"]');
+      await page.getByRole('heading',{name:title,exact:true}).waitFor();
+      assert.equal(await el('dialog[open]').count(),0);
+      await noOverflow();
+    }
+    await page.goBack();
+    await page.getByRole('heading',{name:'我的词库',exact:true}).waitFor();
+    await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
     await el('#modes[data-selection=reverse]').waitFor();
     if (glass) await page.waitForFunction(() => window.lensMoved);
@@ -115,13 +124,13 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     assert.equal(await el('#missCount').innerText(),'1');
     assert.match(await el('#subtitle').innerText(), /已学 1 \/ 2889/);
     await press('[data-action=errors]');
-    await el('#panel[open] .wordline').waitFor();
-    assert.match(await el('#panel .wordline').first().innerText(), /intervention/);
+    await el('#pageBody .wordline').waitFor();
+    assert.match(await el('#pageBody .wordline').first().innerText(), /intervention/);
     await noOverflow();
-    if (glass) await el('#panel .choices > canvas').waitFor({state:'attached'});
-    await press('#panel .choices button:last-of-type');
-    await el('#panel [data-selection=all]').waitFor();
-    await press('#panel .primary');
+    if (glass) await el('#pageBody .choices > canvas').waitFor({state:'attached'});
+    await press('#pageBody .choices button:last-of-type');
+    await el('#pageBody [data-selection=all]').waitFor();
+    await press('#pageBody .primary');
     await el('#study').waitFor();
     assert.match(await el('#round').innerText(), /自由练习/);
     await unrevealed();
@@ -132,7 +141,10 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await press('#spelling button');
     await el('#answer .good').waitFor();
     await page.keyboard.press('Escape');
-    await el('#home').waitFor();
+    await el('#feature').waitFor();
+    assert.equal(await el('#featureTitle').innerText(),'错词本');
+    await page.reload();
+    await el('#pageBody .wordline').first().waitFor();
     if (!glass) assert.equal(await el('canvas').count(),0);
     assert.deepEqual(errors, []);
     console.log('PASS', browser.browserType().name(), width, height, colorScheme, variant);
