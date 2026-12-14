@@ -31,16 +31,16 @@ node _api/server.cjs
 
 请求为 `POST /v1/cards`，使用 `Authorization: Bearer <服务访问码>` 和 `Content-Type: application/json`。PDF、PowerPoint 和 Word 在浏览器中提取为笔记与 JPEG 图片，沿用同一接口。网页仅发送本次确认的笔记和图片，两个字段都需提供，其中至少一个非空。笔记上限 24,000 字符，最多 4 个 JPEG data URL，每个上限 1,400,000 字符。服务不接受远程图片链接。
 
-六级制卡请求会附带可选字段 `"format": "vocabulary"`，让模型将英文单词或短语放在正面，中文释义放在背面。自建卡组省略这个字段，继续使用通用问答格式。响应结构相同。已有服务需同步更新 `server.cjs`、`../drafts.js` 和 `../core.js` 并重启进程，以启用词汇提示词。
+自动分类时省略 `format`。指定卡型可传 `vocabulary`、`concept`、`formula`、`cloze`、`contrast` 或 `qa`，六级默认指定 `vocabulary`。服务使用与客户端相同的卡型定义，按请求约束结构化输出。已有服务需同步更新 `server.cjs`、`../drafts.js` 和 `../core.js` 并重启进程。
 
 ```json
 {"notes":"对方阵 A，det A 非零当且仅当 A 可逆。","images":[]}
 ```
 
-成功返回 HTTP 200，卡片数组包含 1 到 40 项。服务和网页各做一次字段校验。正反面各限 12,000 字符，章节名最多 48 字，来源最多 500 字。章节与来源不明时留空。返回值不包含用户和卡组编号、图片或学习记录。
+成功返回 HTTP 200，卡片数组包含 1 到 40 项。服务和网页各做一次字段校验。正反面各限 12,000 字符，章节名最多 48 字，来源最多 500 字。章节与来源不明时留空。每张卡包含 kind、chapter、front、back、detail、gap、verdict、source 八个字符串字段，空白补充项在校验后可以省略。detail 为补充信息或公式的适用条件，gap 为用【】标出一个答案的完整例句，各限 2,000 字。填空卡在 front 留一处 `___`，答案放 back。辨析卡的 verdict 必须为「正确」或「错误」，依据放 back。返回值不包含用户和卡组编号、图片或学习记录。
 
 ```json
-{"cards":[{"chapter":"矩阵","front":"方阵 $A$ 可逆的行列式判据是什么？","back":"$\\det A \\ne 0$。","source":""}]}
+{"cards":[{"kind":"formula","chapter":"矩阵","front":"方阵 $A$ 可逆的行列式判据是什么？","back":"$\\det A \\ne 0$。","detail":"A 为方阵","source":""}]}
 ```
 
 请求有误返回 400、413 或 415，授权或来源错误返回 401 或 403，无有效结果返回 422，限流返回 429，上游异常通常返回 502。应用不回传上游报错正文。运行 `node --test tests/assistant.test.cjs` 可用模拟上游验证请求、授权、限流和格式，无需真实密钥。

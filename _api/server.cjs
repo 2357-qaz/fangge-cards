@@ -3,14 +3,6 @@
 const http=require('node:http');
 const {timingSafeEqual}=require('node:crypto');
 const D=require('../drafts.js');
-const schema={
-  type:'object',additionalProperties:false,required:['cards'],
-  properties:{cards:{type:'array',items:{
-    type:'object',additionalProperties:false,
-    properties:{chapter:{type:'string'},front:{type:'string'},back:{type:'string'},source:{type:'string'}},
-    required:['chapter','front','back','source']
-  }}}
-};
 const fail=status=>{throw Object.assign(new Error('request rejected'),{status});};
 const maxBody=6000000;
 async function material(req){
@@ -30,7 +22,8 @@ async function material(req){
   for(const image of images) {
     if(typeof image!=='string'||image.length>1400000||!/^data:image\/jpeg;base64,\/9j\/[a-zA-Z0-9+/]+={0,2}$/.test(image))fail(400);
   }
-  return {notes,images,vocabulary:data.format==='vocabulary'};
+  if(data.format!==undefined && !D.formats.includes(data.format))fail(400);
+  return {notes,images,format:data.format};
 }
 function gateway(env,request=fetch) {
   const {FANGGE_ORIGIN:origin,FANGGE_ACCESS_TOKEN:token,OPENAI_API_KEY:key,FANGGE_MODEL:model}=env;
@@ -55,7 +48,7 @@ function gateway(env,request=fetch) {
       if(req.method!=='POST')fail(405);
       const given=Buffer.from(req.headers.authorization||'');
       if(given.length!==auth.length || !timingSafeEqual(given,auth))fail(401);
-      const {notes,images,vocabulary}=await material(req);
+      const {notes,images,format}=await material(req);
       if(Date.now()-windowStart>=60000){windowStart=Date.now();used=0;}
       if(used>=rpm || running>=2)fail(429);
       used++;running++;
@@ -68,15 +61,15 @@ function gateway(env,request=fetch) {
         const response=await request('https://api.openai.com/v1/responses',{
           method:'POST',redirect:'error',signal:stop.signal,
           headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
-          body:JSON.stringify({model,store:false,max_output_tokens:8000,instructions:D.instructionsFor(vocabulary),
-            input:[{role:'user',content:input}],text:{format:{type:'json_schema',name:'study_cards',strict:true,schema}}})
+          body:JSON.stringify({model,store:false,max_output_tokens:8000,instructions:D.instructionsFor(format),
+            input:[{role:'user',content:input}],text:{format:{type:'json_schema',name:'study_cards',strict:true,schema:D.schemaFor(format)}}})
         });
         if(!response.ok)fail(response.status===429?429:502);
         const body=await response.json();
         if(body.status!=='completed')fail(422);
         const text=body.output?.flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('');
         let cards;
-        try {cards=D.read(text);}catch{fail(422);}
+        try {cards=D.read(text,format);}catch{fail(422);}
         send(200,{cards});
       } finally {running--;clearTimeout(timeout);}
     }catch(e){

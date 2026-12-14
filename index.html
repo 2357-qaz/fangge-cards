@@ -83,7 +83,6 @@
     </div>
     <div class="tools">
       <a href="#errors" data-glass-host class="shortcut"><svg class="icon" aria-hidden="true"><use href="#i-grid"/></svg><span id="errorsLabel">错词本</span><span class="count" id="missCount"></span></a>
-      <a href="#pairs" id="pairsLink" data-glass-host class="shortcut"><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg>易混词<span class="count" id="pairCount"></span></a>
       <button class="shortcut" id="deckDrill" data-action="drill" data-glass-host hidden><svg class="icon" aria-hidden="true"><use href="#i-pencil"/></svg>自由练习</button>
     </div>
   </section>
@@ -145,7 +144,7 @@
       <h2 id="deckTitle"></h2>
       <button data-glass-host id="undo" class="link" data-action="undo"><svg class="icon"><use href="#i-undo"/></svg>撤销</button>
     </header>
-    <div class="row progress-info"><span id="round"></span><span id="remaining"></span></div>
+    <div class="row progress-info"><span id="round"></span><span id="taskKind" class="kind-label"></span><span id="remaining"></span></div>
     <div id="squares" data-glass-skip class="squares" aria-label="本轮进度，已评方格可回看"></div>
     <div id="holder" data-glass-skip>
       <div id="card" tabindex="0" role="button" aria-label="翻面" aria-pressed="false">
@@ -158,6 +157,10 @@
       <div class="field" data-glass-host><input type="text" id="spellingInput" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="输入英文拼写" aria-label="你的拼写"></div>
       <button data-glass-host class="outline" type="submit">核对</button>
     </form>
+    <div id="judgment" class="row" hidden>
+      <button data-glass-host type="button" class="outline" data-verdict="正确">正确</button>
+      <button data-glass-host type="button" class="outline" data-verdict="错误">错误</button>
+    </div>
     <div class="ratings" id="ratings">
       <button data-glass-host data-rate="wrong" disabled><span>×</span><span class="grade-name">不认识</span><kbd>1</kbd></button>
       <button data-glass-host data-rate="fuzzy" disabled><span>△</span><span class="grade-name">眼熟</span><kbd>2</kbd></button>

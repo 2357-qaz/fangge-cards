@@ -138,7 +138,7 @@ test('skip, undo skip, restore from search, change plan and inspect calendar',as
 });
 test('speech, reverse and spelling prompts hide answers until requested',async t=>{
   const {$,click,speech,button}=page(t,{voice:true});
-  await click('#modes button:nth-child(3)');await click('#start');
+  await click('#modes button:nth-child(4)');await click('#start');
   assert.deepEqual(speech,['intervention']);assert.doesNotMatch($('#card').textContent,/intervention/);
   await click('#modeBtn');await click(button('中译英'));
   assert.match($('#front').textContent,/干预/);assert.doesNotMatch($('#card').textContent,/intervention/);
@@ -149,7 +149,7 @@ test('speech, reverse and spelling prompts hide answers until requested',async t
 test('one cloze for each pair, retry only mistakes, no change to progress',async t=>{
   const {$,click,button,raw}=page(t);
   const before=raw(),seen=new Set();
-  await click('.tools a[href="#pairs"]');
+  await click('#deckDrill');await click('#pairsLink');
   for(let i=0;i<16;i++) {
     const c=cat.all.find(c=>c.cloze===$('.cloze').textContent);
     assert.ok(c);seen.add([c.w,c.pair].sort().join('-'));
@@ -189,7 +189,8 @@ test('mode and notebook radios keep one tab stop, selection and focus without gl
   };
   await choose('#modes','ArrowLeft','拼写');
   assert.equal(state().settings.mode,'spell');
-  await choose('#modes','Home','英译中');
+  await choose('#modes','Home','混合');
+  await choose('#modes','ArrowRight','英译中');
   await click('#start');await rate('wrong');await click('#study .back');
   await click('[href="#errors"]');
   const search=$('#pageBody input');
@@ -204,10 +205,11 @@ test('every route has a single entrance, and the old menu link opens settings',a
   assert.equal($('#featureTitle').textContent,'设置');
   assert.equal($('#tabs [aria-selected=true]').hash,'#plan');
   const before=raw();
-  const routes=['home','library','calendar','plan','errors','pairs','skipped','backup'];
+  const routes=['home','library','calendar','plan','errors','skipped','backup'];
   const anchors=[...w.document.querySelectorAll('a[href^="#"]')];
   assert.deepEqual(anchors.map(a=>a.hash.slice(1)).sort(),routes.sort());
   for (const key of ['backup','calendar','home','errors','home','pairs','library','skipped','plan']) {
+    if(key==='pairs')await click('#deckDrill');
     await click('a[href="#'+key+'"]');
     assert.equal(w.location.hash,'#'+key);
     assert.equal($('#panel').open,false);
@@ -439,7 +441,7 @@ test('editing a quota selects that deck, scroll clamps at both ends, and plans r
   assert.equal($('#scope').textContent,'公式');
   const doc=F.parse(F.portable(state()),cat);
   assert.equal(doc.settings.inPlan,false);
-  assert.deepEqual(doc.collections[0].progress.settings,{limit:1,filter:'all',mode:'read',inPlan:true});
+  assert.deepEqual(doc.collections[0].progress.settings,{limit:1,filter:'all',mode:'mixed',inPlan:true});
   doc.settings.inPlan='yes';
   assert.throws(()=>F.parse(F.portable(doc),cat));
 });
@@ -710,7 +712,7 @@ test('CET-6 confirms ChatGPT and table previews into searchable chapters and kee
 
 test('CET-6 personal phrases support audio and masked spelling, rich prompts use recall for that card only',async t=>{
   const seed=F.blank(),d=F.personalDeck(seed,true);
-  F.addCards(d,[{front:'set out',back:'出发。They SET OUT early.'},{front:'请写出公式',back:'$a=b$'},{front:'plane',back:'平面'}]);
+  F.addCards(d,[{kind:'vocabulary',front:'set out',back:'出发。They SET OUT early.'},{front:'请写出公式',back:'$a=b$'},{kind:'vocabulary',front:'plane',back:'平面'}]);
   seed.settings.mode='listen';
   const {$,click,button,speech,tick,state}=page(t,{hash:'#library',voice:true,seed});
   await click('.personal-row .chapter-play');
@@ -770,4 +772,109 @@ test('switching study mode waits for the modal to release focus before showing t
   $('#spellingInput').value='intervention';
   await click('#spelling button');
   assert.equal($('#answer .good').textContent,'拼写正确');
+});
+
+test('mixed deck switches the mode labels and drills conditions, judgments and blanks without grading',async t=>{
+  const {w,$,click,raw,state,tick,speech}=page(t,{hash:'#library',voice:true});
+  await click('#newDeck');await click('#panelBody .deck-option:last-child');
+  const before=raw(),deck=state().collections[0];
+  assert.equal(deck.chapters.length,2);
+  assert.equal(deck.cards.length,8);
+  assert.equal(new Set(deck.cards.map(c=>c.kind)).size,6);
+  await click('#tab-home');
+  assert.match($('#modes').textContent,/混合正向反向听音拼写/);
+  const drill=async name=>{
+    await click('#deckDrill');
+    const option=[...w.document.querySelectorAll('#panelBody .deck-option')].find(o=>o.querySelector('b').textContent===name);
+    await click(option);
+    assert.equal($('#answer').textContent,'');
+    assert.equal($('#modeBtnLabel').textContent,name);
+  };
+  await drill('适用条件');
+  assert.ok($('#front .katex'));
+  assert.match($('#front').textContent,/条件/);
+  await click('#card');assert.match($('#answer').textContent,/单光子|动量的大小/);
+  await click('#study .back');
+  await drill('判断');
+  for(let i=0;i<2;i++){
+    assert.equal($('#judgment button').disabled,false);
+    assert.equal($('#answer').textContent,'');
+    await click('[data-verdict=正确]');
+    assert.match($('#answer').textContent,/判断正确|你的判断/);
+    await click('[data-rate=know]');await tick();
+  }
+  assert.equal($('#finish').hidden,false);
+  await click('#return');
+  await drill('填空');
+  assert.ok($('#front').textContent.includes('＿'));
+  assert.equal($('#spellingInput').getAttribute('aria-label'),'填空答案');
+  await click('#study .back');
+  await drill('拼写');
+  assert.ok(!$('#front').textContent.includes('work function'));
+  $('#spellingInput').value='Work function';await click('#spelling button');
+  assert.equal($('#answer .good').textContent,'拼写正确');
+  await click('[data-rate=know]');await tick();
+  await click('[data-action=again]');
+  assert.equal($('#spelling').hidden,false);
+  assert.equal($('#modeBtnLabel').textContent,'拼写');
+  assert.deepEqual(speech,[]);
+  assert.equal(raw(),before);
+});
+
+test('a one-card prompt override stays on the retry and updates only the matching history',async t=>{
+  const {w,$,click,button,state,tick}=page(t,{limit:1});
+  await click('#start');await click('#modeBtn');await click(button('本张练填空'));
+  assert.equal($('#modeBtnLabel').textContent,'填空');
+  assert.doesNotMatch($('#front').textContent,/intervention/i);
+  $('#spellingInput').value='false';await click('#spelling button');
+  assert.match($('#answer').textContent,/你的填空/);
+  await click('[data-rate=wrong]');await tick();
+  assert.match($('#round').textContent,/二刷/);
+  assert.equal($('#modeBtnLabel').textContent,'填空');
+  $('#spellingInput').value='intervention';await click('#spelling button');
+  assert.equal($('#answer .good').textContent,'填空正确');
+  await click('[data-rate=know]');await tick();
+  const st=F.get(state(),cat.ranked[0]);
+  assert.equal(st.tasks.gap.misses,1);
+  assert.equal(st.tasks.gap.seen,2);
+  assert.equal(state().days[F.day()].fresh,1);
+  assert.equal(state().settings.mode,'mixed');
+  await click('#endUndo');
+  assert.equal(F.get(state(),cat.ranked[0]).tasks.gap.seen,1);
+  await click('#modeBtn');
+  await click(button('拼写'));
+  assert.equal($('#modeBtnLabel').textContent,'拼写');
+  assert.equal(w.document.querySelector('#spellingInput').placeholder,'输入英文拼写');
+});
+
+test('mixed AI drafts remain editable and uncommitted until confirmed, typed CSV keeps all extra fields',async t=>{
+  const {w,$,click,button,raw,state}=page(t,{hash:'#library'});
+  await click('#newDeck');await click('.deck-option');
+  const before=raw();
+  await click('[data-action=aiCards]');
+  assert.equal($('[aria-label=整理类型]').value,'');
+  const cards=[
+    {kind:'formula',front:'质量能量关系',back:'$E_0=mc^2$',chapter:'能量',detail:'待改'},
+    {kind:'contrast',front:'质量等于能量。',back:'二者量纲不同。',verdict:'错误',chapter:'能量'}
+  ];
+  $('[aria-label="ChatGPT 整理结果"]').value=JSON.stringify({cards});
+  await click(button('预览卡片'));await click('.draft-open');
+  assert.equal($('[aria-label=卡片类型]').value,'formula');
+  $('[aria-label=补充内容]').value='静止能量';
+  $('[aria-label=挖空例句]').value='光速用【c】表示。';
+  await click(button('完成'));
+  assert.equal(raw(),before);
+  await click(button('加入 2 张'));
+  const d=state().collections[0];
+  const [formula,contrast]=d.cards.slice(-2);
+  assert.equal(formula.detail,'静止能量');assert.equal(contrast.verdict,'错误');
+  assert.equal(formula.chapterId,contrast.chapterId);
+  const {readCards,checkRows}=w.FanggeContent;
+  const text='正面,背面,来源,章节,类型,补充,挖空,正误\n质量能量关系,$E_0=mc^2$,,能量,公式,静止能量,光速用【c】表示。,\n质量等于能量。,二者量纲不同。,,能量,辨析,,,错误';
+  const result=checkRows(await readCards({name:'types.csv',size:Buffer.byteLength(text),arrayBuffer:async()=>new TextEncoder().encode(text)}),{cards:[]});
+  assert.equal(result.invalid.length,0);
+  assert.equal(result.cards[0].gap,formula.gap);
+  assert.equal(result.cards[0].detail,formula.detail);
+  assert.equal(result.cards[1].verdict,contrast.verdict);
+  assert.equal(result.cards[1].kind,'contrast');
 });

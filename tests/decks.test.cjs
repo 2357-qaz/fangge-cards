@@ -21,7 +21,7 @@ test('v2 upgrade preserves the original backup, settings, skips, retry and dates
   const stored=JSON.parse(disk.getItem(F.KEY));
   for(const k of ['decks','days','settings','skipped'])assert.deepEqual(stored[k],v2[k]);
   assert.equal(F.build(english,stored,today).retry[0].w,c.w);
-  assert.equal(stored.version,3);
+  assert.equal(stored.version,4);
 });
 test('equal prompts have independent identity, history and per-deck scheduling',()=>{
   const doc=F.blank(),d=F.createDeck(doc,'线代',[item(),item(undefined,'另一解法')]),other=F.createDeck(doc,'物理',[item()]);
@@ -56,7 +56,7 @@ test('invalid or conflicting rows cannot create partial cards or malformed backu
     x=>x.cards.push(x.cards[0]),
     x=>x.cards[0].id=[x.cards[0].id],
     x=>x.progress.skipped.push('missing'),
-    x=>x.progress.settings.mode='spell',
+    x=>x.progress.settings.mode='unsupported',
     x=>x.cards[0].frontImage='https://example.invalid/image',
     x=>x.cards[0].back=' '.repeat(12001),
     x=>x.progress.decks={'bad':{}}
@@ -140,7 +140,7 @@ test('CET-6 supplements share a quota but keep separate identities, skips, retri
   const other=F.createDeck(doc,'六级 · 我的补充',[item()]);
   const extra=F.personalDeck(doc,true);
   assert.notEqual(extra.name,other.name);
-  F.addRows(extra,[{...item(stock.w,'另一个含义'),chapter:'语境'},item('提示','答案')]);
+  F.addRows(extra,[{...item(stock.w,'另一个含义'),kind:'vocabulary',chapter:'语境'},item('提示','答案')]);
   const cat=F.cetCatalog(english,doc), [a,b]=cat.groups.get(F.SUPPLEMENT).cards;
   assert.equal(a.w,stock.w);assert.equal(b.w,undefined);
   assert.equal(english.byWord.has(a.id),false);assert.equal(cat.byWord.get(stock.w),stock);

@@ -159,7 +159,9 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
         await settled();
       }
     }
-    await press('.tools [href="#pairs"]');
+    await press('#deckDrill');
+    await press('#pairsLink');
+    await el('#panel').waitFor({state:'hidden'});
     await el('.cloze').waitFor();
     await aligned('.alternatives button');
     if (glass) await el('.alternatives button[data-glass-ready]').first().waitFor();
@@ -336,7 +338,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     }
     await noOverflow();
     await press('.main-nav a[href="#home"]');
-    await press('#modes button:nth-of-type(2)');
+    await press('#modes button:nth-of-type(3)');
     await el('#modes[data-selection=reverse]').waitFor();
     if (glass) {
       await page.waitForFunction(() => window.modesMoved);

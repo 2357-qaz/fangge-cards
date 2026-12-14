@@ -2,7 +2,7 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const D=require('../drafts');
 const {gateway}=require('../_api/server.cjs');
-const draft={front:'秩？',back:'极大无关组的向量个数',chapter:'向量组',source:'第 2 页'};
+const draft={kind:'qa',front:'秩？',back:'极大无关组的向量个数',chapter:'向量组',source:'第 2 页'};
 const env={FANGGE_ORIGIN:'https://example.test',FANGGE_ACCESS_TOKEN:'test-access'.repeat(3),
   OPENAI_API_KEY:'test-provider',FANGGE_MODEL:'test-model'};
 const notes={notes:'课堂笔记',images:[]};
@@ -102,17 +102,21 @@ test('upstream refusals and failures return no partial cards or secrets',async t
   }
 });
 
-test('only CET-6 requests vocabulary output in the pasted prompt and gateway',async t=>{
+test('automatic classification and vocabulary-only instructions share the same gateway schema',async t=>{
   const requests=[];
   const post=await setup(t,async (url,req)=>{
     requests.push(JSON.parse(req.body));
-    return response({cards:[draft]});
+    return response({cards:requests.length===1?[{...draft,kind:'vocabulary',front:'rank'}]:[draft]});
   });
-  assert.match(D.prompt('notes',true),/英文原词或短语/);
-  assert.doesNotMatch(D.prompt('notes'),/英文原词或短语/);
+  assert.match(D.prompt('notes','vocabulary'),/英文原词或短语/);
+  assert.match(D.prompt('notes'),/同章允许多种类型/);
   assert.equal((await post({...notes,format:'vocabulary'})).status,200);
   assert.equal((await post()).status,200);
-  assert.equal(requests[0].instructions,D.instructionsFor(true));
-  assert.equal(requests[1].instructions,D.instructionsFor(false));
+  assert.equal(requests[0].instructions,D.instructionsFor('vocabulary'));
+  assert.equal(requests[1].instructions,D.instructionsFor());
   assert.deepEqual(requests[0].input,requests[1].input);
+  assert.deepEqual(requests[0].text.format.schema.properties.cards.items.properties.kind.enum,['vocabulary']);
+  assert.deepEqual(requests[1].text.format.schema.properties.cards.items.properties.kind.enum,D.formats);
+  assert.equal((await post({...notes,format:'invalid'})).status,400);
+  assert.equal((await post({...notes,format:'formula'})).status,422);
 });

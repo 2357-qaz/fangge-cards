@@ -59,9 +59,9 @@ function spreadsheet(bytes) {
   check(files[sheet],'工作表不可读，请另存为 CSV');
   const strings=files['xl/sharedStrings.xml'] ? nodes('xl/sharedStrings.xml','si').map(n=>n.textContent) : [];
   const rows=nodes(sheet,'row').map(r=>{
-    const cells=['','','',''];
+    const cells=Array(8).fill('');
     for (const c of r.getElementsByTagNameNS('*','c')) {
-      const col=c.getAttribute('r')?.match(/^([A-D])\d+$/)?.[1];
+      const col=c.getAttribute('r')?.match(/^([A-H])\d+$/)?.[1];
       if(!col)continue;
       const v=c.getElementsByTagNameNS('*','v')[0]?.textContent ?? '';
       const type=c.getAttribute('t');
@@ -69,7 +69,9 @@ function spreadsheet(bytes) {
     }
     return cells;
   });
-  return /^(章节|chapter)$/i.test(rows[0]?.[3]?.trim()) ? rows : rows.map(row=>row.slice(0,3));
+  const header=rows[0]||[];
+  const columns=/^(类型|kind)$/i.test(header[4]?.trim())?8:/^(章节|chapter)$/i.test(header[3]?.trim())?4:3;
+  return rows.map(row=>row.slice(0,columns));
 }
 function ankiText(raw) {
   return raw.replace(/<br\s*\/?>|<\/div>|<\/p>/gi,'\n').replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^<>]*)?>|\[sound:[^\]]+\]/gi,'')
@@ -113,20 +115,24 @@ export async function readCards(file,text) {
 }
 export function checkRows(rows,deck) {
   check(rows.length<=3001,'一次最多导入 3000 张，请分批导入');
-  const key=c=>JSON.stringify([c.front,c.back]);
+  const F=window.Fangge,key=F.cardKey;
   const known=new Set(deck.cards.filter(c=>!c.frontImage && !c.backImage).map(key));
   const cards=[],invalid=[];
-  let duplicate=0,withChapters=false;
+  let duplicate=0,withChapters=false,typed=false;
   rows.forEach((row,i)=>{
     const [front='',back='',source='']=row.map(v=>String(v??'').trim());
     if (!front && !back && !source) return;
     if(!i && /^(正面|问题|front|question|q)$/i.test(front) && /^(背面|答案|back|answer|a)$/i.test(back)){
       withChapters=/^(章节|chapter)$/i.test(row[3]?.trim());
+      typed=withChapters && /^(类型|kind)$/i.test(row[4]?.trim());
       return;
     }
     try {
-      check(!row.slice(withChapters?4:3).some(s=>s.trim()),'多余的列');
-      const card=window.Fangge.cardFields({front,back,source});
+      check(!row.slice(typed?8:withChapters?4:3).some(s=>s.trim()),'多余的列');
+      const [raw,detail,gap,verdict]=typed?row.slice(4).map(v=>String(v??'').trim()):[];
+      const kind=Object.keys(F.KINDS).find(k=>F.KINDS[k]===raw) || raw ||
+        (deck.id===F.SUPPLEMENT && F.wordHead(front)?'vocabulary':'qa');
+      const card=F.cardFields({kind,front,back,source,detail,gap,verdict});
       if(withChapters && row[3]?.trim()) card.chapter=window.Fangge.chapterName(row[3]);
       if (known.has(key(card))) {duplicate++;return;}
       known.add(key(card)); cards.push(card);

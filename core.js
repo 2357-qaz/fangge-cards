@@ -4,15 +4,18 @@
   'use strict';
   const DAY = 86400000;
   const APP = 'fangge-cards';
-  const KEY = APP + '-v3';
+  const KEY = APP + '-v4';
+  const V3 = APP + '-v3';
   const PREVIOUS = APP + '-v2';
   const LEGACY = APP + '-v1';
-  const DAILY = APP + '-daily';
-  const SAFETY = APP + '-safety';
-  const MODES = ['read', 'reverse', 'listen', 'spell'];
+  const DAILY = KEY + '-daily';
+  const SAFETY = KEY + '-safety';
+  const MODES = ['mixed','read','reverse','listen','spell'];
+  const KINDS = Object.freeze({qa:'问答',vocabulary:'词汇',concept:'概念',formula:'公式',cloze:'填空',contrast:'辨析'});
+  const TASKS = Object.freeze({read:'正向',reverse:'反向',listen:'听音',spell:'拼写',gap:'填空',judge:'判断',condition:'适用条件'});
   const FILTERS = ['all', 'advanced', 'core', 'original'];
   const GRADES = ['wrong', 'fuzzy', 'know'];
-  const defaults = () => ({ limit: 20, filter: 'all', mode: 'read' });
+  const defaults = () => ({ limit: 20, filter: 'all', mode: 'mixed' });
   const uid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
   const day = (date = new Date()) => Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY);
   const dateOf = n => new Date(n * DAY + 12 * 3600000);
@@ -22,14 +25,14 @@
   const emptyDay = () => ({ fresh: 0, wrong: 0, fuzzy: 0, know: 0, extra: 0, retries: 0 });
   const total = d => d.know + d.fuzzy + d.wrong;
   const emptyProgress = () => ({settings:defaults(), decks:{}, days:{}, skipped:[]});
-  const blank = () => ({app:APP, version:3, epoch:uid(), revision:0,
+  const blank = () => ({app:APP, version:4, epoch:uid(), revision:0,
     ...emptyProgress(), collections:[], updated:0});
   const idOf = c => c.id ?? c.w;
   const newId = prefix => prefix+'-'+(root.crypto?.randomUUID?.() || uid());
   const hasData = doc => !!(count(doc) || doc.skipped.length || doc.collections.length);
   const collection = (doc,id) => doc.collections.find(d=>d.id===id);
-  // Store authored CET-6 cards as a normal v3 collection. This keeps the
-  // bundled dictionary immutable and lets older clients recover the cards.
+  // The bundled dictionary stays immutable. Personal cards use the same
+  // schema and learning engine as cards in every other collection.
   const SUPPLEMENT='d-cet6-personal';
   const supplement=doc=>doc.collections?.find(d=>d.id===SUPPLEMENT);
   function personalDeck(doc,create=false) {
@@ -45,15 +48,7 @@
   function cetCatalog(bank,doc) {
     const deck=supplement(doc);
     if(!deck?.cards.length)return bank;
-    const cards=deck.cards.map(c=>{
-      const item={...c,deckId:SUPPLEMENT,series:'personal'};
-      // Plain English heads support the vocabulary modes. Rich prompts
-      // and image-only cards still have a normal front/back review.
-      if(!c.frontImage && /^[a-zA-Z][a-zA-Z0-9 '.’–-]{0,119}$/.test(c.front)) {
-        item.w=c.front;item.m=c.back;
-      }
-      return item;
-    });
+    const cards=deck.cards.map(c=>studyCard(c,SUPPLEMENT,'personal'));
     const byWord=new Map(bank.byWord),groups=new Map(bank.groups);
     for(const c of cards)byWord.set(c.id,c);
     groups.set(SUPPLEMENT,{id:SUPPLEMENT,name:'我的补充',cards});
@@ -92,7 +87,7 @@
     return deck.progress;
   };
   function deckCatalog(deck) {
-    const all=deck.cards.map(c=>({...c,deckId:deck.id}));
+    const all=deck.cards.map(c=>studyCard(c,deck.id));
     return {all,ranked:all,byWord:new Map(all.map(c=>[c.id,c])),
       groups:new Map([[deck.id,{id:deck.id,name:deck.name,cards:all}]])};
   }
@@ -145,8 +140,68 @@
     }
     return [...groups.values()];
   }
+  // A single fact can be asked several ways without multiplying its quota.
+  // The authored record contains no generated questions or study history.
+  const wordHead=value=>/^[A-Za-z][A-Za-z0-9 '.’–-]{0,119}$/.test(value);
+  function studyCard(c,deckId,series) {
+    const item={...c,deckId,series};
+    if(c.kind==='vocabulary'){item.w=c.front;item.m=c.back;}
+    return item;
+  }
+  function maskWord(text,word) {
+    const phrase=word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/ +/g,'\\s+');
+    return text.replace(new RegExp('\\b'+phrase+'(?![a-z0-9])','gi'),'＿＿＿');
+  }
+  // Keep markup outside the hidden term. Render only the masked sentence
+  // until the answer is requested, including for examples from the bank.
+  function gapFor(c) {
+    if(c.kind==='cloze')return {prompt:c.front.replace(/_{3,}/g,'＿＿＿'),answer:c.back};
+    if(c.gap) {
+      const match=c.gap.match(/【([^【】]+)】/);
+      if(match)return {prompt:c.gap.replace(match[0],'＿＿＿'),answer:match[1].trim()};
+    }
+    if(c.kind==='vocabulary') {
+      if(c.cloze)return {prompt:c.cloze.replace(/_{3,}/g,'＿＿＿'),answer:c.front};
+      const example=c.detail || c.ex || c.phrase;
+      if(example) {
+        const prompt=maskWord(example,c.front);
+        if(prompt!==example)return {prompt,answer:c.front};
+      }
+    }
+  }
+  function prompts(c) {
+    if(c.kind==='cloze')return ['gap'];
+    const modes=c.kind==='contrast'?['judge']:['read','reverse'];
+    if(c.kind==='vocabulary')modes.push('listen','spell');
+    if(c.kind==='formula' && c.detail)modes.push('condition');
+    if(gapFor(c))modes.push('gap');
+    return modes;
+  }
+  function pickPrompt(c,mode,st) {
+    const options=prompts(c);
+    if(mode!=='mixed')return options.includes(mode)?mode:options[0];
+    // Audio is always opt-in. Keep a failed prompt for the retry, then
+    // sample other angles before revisiting the weakest and oldest.
+    if(st && st.grade!=='know' && st.lastTask!=='listen' && options.includes(st.lastTask))return st.lastTask;
+    const allowed=options.filter(k=>k!=='listen');
+    const history=st?.tasks || {};
+    const urgent=allowed.find(k=>history[k]?.grade==='wrong');
+    if(urgent)return urgent;
+    const unseen=allowed.find(k=>!history[k]);
+    if(unseen)return unseen;
+    const priority=k=>{
+      const row=history[k];
+      return (row.grade==='fuzzy'?1:0)+row.misses/row.seen+(st.lastTask===k?-2:0);
+    };
+    return allowed.sort((a,b)=>priority(b)-priority(a)||history[a].last-history[b].last)[0];
+  }
+  function cardKey(c) {
+    return JSON.stringify([c.kind||'qa',c.front,c.back,c.verdict||'']);
+  }
   function cardFields(input) {
-    const fields={};
+    const kind=input.kind===undefined?'qa':input.kind;
+    check(typeof kind==='string' && Object.hasOwn(KINDS,kind),'卡片类型无效');
+    const fields={kind};
     for(const key of ['front','back','source']) {
       const value=input[key] ?? '';
       check(typeof value==='string' && value.length<=(key==='source'?500:12000),'每面最多 12000 字，来源最多 500 字');
@@ -159,6 +214,24 @@
       fields[key]=input[key];
     }
     check((fields.front || fields.frontImage) && (fields.back || fields.backImage),'请填写正面和背面');
+    if(kind==='vocabulary')check(wordHead(fields.front),'词汇正面请填写英文单词或短语');
+    if(kind==='cloze') {
+      check((fields.front.match(/_{3,}/g)||[]).length===1 && fields.back,'用 ___ 标记一处空格，并填写答案');
+    }
+    if(kind==='contrast'){
+      check(['正确','错误'].includes(input.verdict) && fields.back,'请选出正误并填写辨析依据');
+      fields.verdict=input.verdict;
+    }
+    for(const key of ['detail','gap']){
+      if(input[key]===undefined || input[key]==='')continue;
+      check(typeof input[key]==='string' && input[key].length<=2000,'补充内容每项最多 2000 字');
+      const text=input[key].trim();
+      if(text)fields[key]=text;
+    }
+    if(fields.gap) {
+      const match=fields.gap.match(/^[^【】]*【([^【】]+)】[^【】]*$/);
+      check(kind!=='cloze' && match && match[1].trim() && fields.gap.replace(/【[^】]*】/,'').trim(),'请在完整例句中用【】标记一处答案');
+    }
     if ('chapterId' in input) {
       check(typeof input.chapterId==='string' && /^h-[a-z0-9-]{5,80}$/.test(input.chapterId),'卡片的章节编号无效');
       fields.chapterId=input.chapterId;
@@ -203,7 +276,7 @@
   }
   function checkCard(deck,card) {
     const stored=deck?.cards.find(c=>c.id===card.id);
-    check(stored && ['front','back','source','frontImage','backImage','chapterId'].every(k=>stored[k]===card[k]),
+    check(stored && ['kind','front','back','source','detail','gap','verdict','frontImage','backImage','chapterId'].every(k=>stored[k]===card[k]),
       '卡片已在其他页面更改，请重新打开');
   }
   function removeCard(deck,id) {
@@ -225,6 +298,7 @@
       groups.set(d.id, d);
       for (const c of d.cards) {
         check(!byWord.has(c.w));
+        c.kind='vocabulary'; c.front=c.w; c.back=c.m;
         c.deckId = d.id;
         c.series = d.id.startsWith('cet6-advanced-') ? 'advanced' :
           d.id.startsWith('cet6-core-') ? 'core' : 'original';
@@ -255,11 +329,11 @@
     if (legacy) {
       if (!('decks' in src) && !Object.keys(src).length) return blank();
       check(!src.app || src.app === APP);
-    } else check(src.app === APP && [1,2,3].includes(src.version), '应用或版本不匹配，未覆盖本机进度');
+    } else check(src.app === APP && [1,2,3,4].includes(src.version), '应用或版本不匹配，未覆盖本机进度');
     const db=blank();
     const v1=legacy || src.version===1;
     loadProgress(db,src,cat,v1,now);
-    if (src.version===3 && !legacy) {
+    if (src.version>=3 && !legacy) {
       check(Array.isArray(src.collections));
       const ids=new Set();
       for (const item of src.collections) {
@@ -280,12 +354,14 @@
         for(const card of item.cards) {
           check(plain(card) && typeof card.id==='string' && /^c-[a-z0-9-]{5,80}$/.test(card.id) && !ids.has(card.id),'卡片编号无效或重复');
           ids.add(card.id);
+          // Infer the old supplement convention only at the import boundary.
+          if(src.version===3 && !card.kind && deck.id===SUPPLEMENT && !card.frontImage && wordHead(card.front||''))card.kind='vocabulary';
           const fields=cardFields(card);
           check(!fields.chapterId || chapters.has(fields.chapterId),'卡片的章节无效');
           deck.cards.push({id:card.id,...fields});
         }
         loadProgress(deck.progress,item.progress,deckCatalog(deck),false,now);
-        check(['read','reverse'].includes(deck.progress.settings.mode) && deck.progress.settings.filter==='all');
+        check(deck.progress.settings.filter==='all');
         db.collections.push(deck);
       }
     }
@@ -315,6 +391,18 @@
             int(v.last) && int(v.first) && int(v.streak, v.seen) &&
             [...GRADES, ''].includes(v.grade) && typeof v.pending === 'boolean');
           for (const k of ['misses', 'lastMiss', 'last', 'first', 'grade', 'streak', 'pending']) st[k] = v[k];
+        }
+        if(!v1 && v.tasks!==undefined){
+          check(plain(v.tasks) && typeof v.lastTask==='string' && Object.hasOwn(v.tasks,v.lastTask));
+          st.tasks={};st.lastTask=v.lastTask;
+          let attempts=0;
+          for(const [task,row] of Object.entries(v.tasks)){
+            check(Object.hasOwn(TASKS,task) && plain(row) && int(row.seen,v.seen) && row.seen>0 &&
+              int(row.misses,row.seen) && GRADES.includes(row.grade) && int(row.last,v.last));
+            attempts+=row.seen;
+            st.tasks[task]={seen:row.seen,misses:row.misses,grade:row.grade,last:row.last};
+          }
+          check(attempts<=v.seen);
         }
         set(db, c, st);
       }
@@ -366,7 +454,9 @@
   }
   // Practice sessions never call this function. A hesitant answer shortens a
   // long interval. Only a spaced, confident recall earns an increase.
-  function grade(db, c, k, today) {
+  function grade(db, c, k, today, task) {
+    task=task || pickPrompt(c,db.settings.mode,get(db,c));
+    check(prompts(c).includes(task),'提问方式不适用于此卡片');
     db=cardProgress(db,c);
     check(GRADES.includes(k));
     const prev = get(db, c);
@@ -381,6 +471,9 @@
       if (!prev) d.fresh++;
     }
     st.last = today;
+    const prior=prev?.tasks?.[task];
+    st.tasks={...prev?.tasks,[task]:{seen:(prior?.seen||0)+1,misses:(prior?.misses||0)+(k==='wrong'?1:0),grade:k,last:today}};
+    st.lastTask=task;
     st.seen++;
     st.grade = k;
     st.pending = k === 'wrong' && !retry;
@@ -417,15 +510,15 @@
     if (!total(d) && !d.extra && !d.retries) delete db.days[today];
     set(db, c, before);
   }
-  const same = (a,b) => a === b || !!(a && b && Object.keys(a).length === Object.keys(b).length &&
-    Object.keys(a).every(k => a[k] === b[k]));
+  const same = (a,b) => a===b || (plain(a) && plain(b) && Object.keys(a).length===Object.keys(b).length &&
+    Object.keys(a).every(k=>Object.hasOwn(b,k) && same(a[k],b[k])));
   const portable = db => JSON.stringify({ ...db, exportedAt: new Date().toISOString() }, null, 2);
   function repository(cat, disk, locks, notify = () => {}) {
     let current, saved, temporary = false, invalid = false, badSource, prior;
     const fail = () => { temporary = true; notify('进度仅在本页，离开前请导出备份'); };
     try {
       saved = disk.getItem(KEY);
-      prior = saved == null ? disk.getItem(PREVIOUS) : null;
+      prior = saved == null ? (disk.getItem(V3) ?? disk.getItem(PREVIOUS)) : null;
       const old = saved == null && prior == null ? disk.getItem(LEGACY) : null;
       badSource = saved ?? prior ?? old;
       current = badSource != null ? parse(badSource,cat,{internal:true,legacy:old!=null}) : blank();
@@ -474,7 +567,7 @@
                 disk.setItem(SAFETY, previous);
                 check(disk.getItem(SAFETY) === previous);
               }
-            } else if (hasData(current) && (!current.updated || day(new Date(current.updated)) !== day())) {
+            } else if (saved!=null && hasData(current) && (!current.updated || day(new Date(current.updated)) !== day())) {
               try { disk.setItem(DAILY, previous); }
               catch { notify('自动备份失败，建议手动导出'); }
             }
@@ -498,7 +591,7 @@
       refresh, update, backup: k => disk?.getItem(k),
       replace: (db, expected) => update(() => clone(db), { replace: true, expected }) };
   }
-  const api = { SUPPLEMENT,supplement,personalDeck,cetCatalog,cardProgress,skipped,dayStats,
+  const api = { V3,KINDS,TASKS,prompts,pickPrompt,gapFor,maskWord,cardKey,wordHead,SUPPLEMENT,supplement,personalDeck,cetCatalog,cardProgress,skipped,dayStats,
     chapterName,setChapter,removeChapter,moveCards,chapterGroups,addRows,
     PREVIOUS,idOf,deckCatalog,active,collection,cardFields,checkCard,createDeck,addCards,removeCard,deckName,emptyProgress,hasData,day, dateOf, catalog, blank, parse, count, emptyDay, build, grade, get,
     undoGrade, repository, same, total, portable, MODES, KEY, DAILY, SAFETY, LEGACY, GRADES };

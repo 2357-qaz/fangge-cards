@@ -1,11 +1,16 @@
 // A draft is held in this dialog only. Opening or switching a route cannot
 // issue a request. Both routes have the same preview and single durable write.
-window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row,fieldFor,label,input,safe,panel,choices,picture})=>{
+window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row,fieldFor,label,input,safe,panel,choices,picture,composer,describeCard})=>{
   const D=window.FanggeDrafts,F=window.Fangge,C=window.FanggeContent;
   let deck=selected(),save=transaction();
-  const vocabulary=deck.id===F.SUPPLEMENT;
+  const format=el('select');
+  format.setAttribute('aria-label','整理类型');
+  format.add(new Option('自动分类',''));
+  for(const [kind,name] of Object.entries(F.KINDS))format.add(new Option('只做'+name,kind));
+  if(deck.id===F.SUPPLEMENT)format.value='vocabulary';
   const notes=el('textarea'),result=el('textarea'),files=el('input');
   const tabs=el('div','choices'),chat=el('div','ai-route'),api=el('div','ai-route');
+  const options=row(tabs,fieldFor(format));options.classList.add('ai-options');
   const strip=el('div','photo-strip'),pictures=[];
   const service=window.FanggeService,materials=window.FanggeMaterials;
   const docs=el('input'),routeKey='fangge-ai-mode';
@@ -82,13 +87,13 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
       const bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
       return new File([bytes],'note-'+(i+1)+'.jpg',{type:'image/jpeg'});
     });
-    const payload={files:batch,text:D.prompt(notes.value,vocabulary)};
+    const payload={files:batch,text:D.prompt(notes.value,format.value)};
     if (!navigator.canShare(payload))return toast('请复制文字，并在 ChatGPT 中另附照片');
     try{await navigator.share(payload);}catch(e){if(e.name!=='AbortError')throw Error('分享失败，请手动附图');}
   }
   const copy=button('复制整理要求',async()=>{
     if(loading)return toast('照片处理中');
-    const text=D.prompt(notes.value,vocabulary);
+    const text=D.prompt(notes.value,format.value);
     try {
       await navigator.clipboard.writeText(text);
       toast(pictures.length?'已复制文字，请在 ChatGPT 中附上照片':'已复制整理要求和笔记');
@@ -99,6 +104,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
   });
   const link=el('a','outline','打开 ChatGPT');
   link.dataset.glassHost='';link.href='https://chatgpt.com/';link.target='_blank';link.rel='noopener noreferrer';
+  format.onchange=()=>{previousText=undefined;};
   const preview=button('预览卡片',()=>result.value===previousText?review():load(result.value),'primary');
   chat.append(row(copy,link),share,help,result,preview);
   const send=action('发送并预览',async()=>{
@@ -109,10 +115,10 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
     const job=new AbortController();
     controller=job;
     const timer=setTimeout(()=>job.abort(),90000);
-    const payload=JSON.stringify({notes:notes.value.trim(),images:pictures,format:vocabulary?'vocabulary':undefined});
+    const payload=JSON.stringify({notes:notes.value.trim(),images:pictures,format:format.value||undefined});
     send.querySelector('span').textContent='正在整理…';
     cancel.hidden=false;
-    for(const node of [notes,tabs,photoRow,strip,status])node.inert=true;
+    for(const node of [notes,options,photoRow,strip,status])node.inert=true;
     try {
       const token=await service.authorize(configured);
       if(job.signal.aborted || !send.isConnected || !panel.open)return;
@@ -135,7 +141,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
     } finally {
       clearTimeout(timer);controller=null;cancel.hidden=true;
       send.querySelector('span').textContent='发送并预览';
-      for(const node of [notes,tabs,photoRow,strip,status])node.inert=false;
+      for(const node of [notes,options,photoRow,strip,status])node.inert=false;
     }
   });
   const cancel=button('取消请求',()=>controller?.abort('cancel'),'outline');cancel.hidden=true;
@@ -162,7 +168,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
   const photoRow=row(choose,upload);photoRow.classList.add('photo-row');
   function start(){
     tabsTo(mode);photos();
-    modal('AI 制卡',tabs,notes,files,docs,photoRow,strip,chat,api);
+    modal('AI 制卡',options,notes,files,docs,photoRow,strip,chat,api);
   }
 
   docs.onchange=safe(async()=>{
@@ -216,25 +222,21 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
     modal('选取资料',fileName,label('提取范围 · 共 '+count,range),reader.media&&label('读取方式',type),progress,row(cancel,submit));
   });
   function load(raw) {
-    drafts=D.read(raw).map(card=>({card,checked:true}));
+    drafts=D.read(raw,format.value).map(card=>({card,checked:true}));
     previousText=mode==='chat'?raw:undefined;
     scroll=0;
     review();
   }
   function edit(item) {
-    const front=el('textarea'),back=el('textarea'),source=input('来源',item.card.source);
+    const editor=composer(item.card),source=input('来源',item.card.source);
     const chapter=input('章节名',item.card.chapter,'未分章');
     chapter.maxLength=48;source.maxLength=500;
-    for(const [field,name,text] of [[front,'正面',item.card.front],[back,'背面',item.card.back]]){
-      field.setAttribute('aria-label',name);field.rows=3;field.maxLength=12000;
-      field.value=text;field.placeholder=name;
-    }
     const names=new Set([...(deck.chapters||[]).map(ch=>ch.name),...drafts.map(d=>d.card.chapter).filter(Boolean)]);
     const list=el('datalist');list.id='suggestedChapters';chapter.setAttribute('list',list.id);
     for(const name of names)list.append(new Option(name,name));
-    modal('编辑草稿',el('b','','正面'),front,el('b','','背面'),back,label('章节名',chapter),list,label('来源',source),
+    modal('编辑草稿',...editor.nodes,label('章节名',chapter),list,label('来源',source),
       row(button('取消',review),button('完成',()=>{
-        const card=F.cardFields({front:front.value,back:back.value,source:source.value});
+        const card=editor.read(source.value);
         card.chapter=chapter.value.trim()?F.chapterName(chapter.value):'';
         item.card=card;item.checked=true;review();
       },'primary')));
@@ -281,7 +283,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
       check.onchange=()=>{item.checked=check.checked;sync();};
       const open=button('',()=>{scroll=list.scrollTop;edit(item);},'draft-open');
       const top=row(el('b','',c.chapter||'未分章'),el('span','draft-state','编辑'));
-      open.append(top,C.side(c,'front'),C.side(c,'back'));
+      open.append(top,describeCard(c));
       if(c.source)open.append(el('small','',c.source));
       entry.append(check,open);list.append(entry);
     }
