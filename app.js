@@ -166,21 +166,133 @@
   }
   let route = routeOf(), routeVersion = 0, sessionOrigin = 'home', pendingRoute = null;
   const pageBody = $('pageBody');
-  function view(target) {
+  // Keep the old surface alive for its exit. No screenshot, duplicate IDs
+  // or navigation timeout. Only the newest page can receive input.
+  let activePage, stopMotion;
+  const tabIndex = key => tabs.findIndex(a=>a.hash==='#'+key);
+  function movePage(from, to, tap) {
+    stopMotion?.();
+    if (!from || from.key===to.key || reduce() || !to.node.animate) return;
+    const bounds=from.node.getBoundingClientRect();
+    let old=from.node;
+    if (old===$('feature')) {
+      // All feature routes share the same outlet. Move its contents once
+      // so the next render can fill it immediately, even on fast taps.
+      old=$('outgoing');
+      old.querySelector('h1').textContent=$('featureTitle').textContent;
+      old.querySelector('.page-body').replaceChildren(...pageBody.childNodes);
+    }
+    old.inert=true;
+    old.dataset.leaving='';
+    old.dataset.glassSkip='';
+    for (const prop of ['top','left','width']) old.style.setProperty('--old-'+prop,bounds[prop]+'px');
+
+    const across=!from.playing && !to.playing && from.tab!==to.tab;
+    const back=(from.playing && !to.playing) || parentTab[from.key]===to.key || from.key==='finish';
+    const sign=across ? Math.sign(tabIndex(to.tab)-tabIndex(from.tab)) : 0;
+    const travel=Math.min(Math.max(0,bounds.left-2),46)*sign;
+    const enter=across ? 'translateX('+travel+'px)' :
+      back ? 'translateY(-8px) scale(.98)' : 'translateY(18px) scale(.98)';
+    const exit=across ? 'translateX('+(-travel*.76)+'px)' :
+      back ? 'translateY(18px) scale(.98)' : 'translateY(-8px) scale(.98)';
+
+    // A child remembers the tap that opened it. Back closes toward the same
+    // point, unless a resize, scrolling or a direct link made it irrelevant.
+    const mask=window.CSS?.supports('mask-clip','no-clip') && !matchMedia('(forced-colors: active)').matches;
+    if (tap && parentTab[to.key]===from.key) to.origin={...tap,width:innerWidth};
+    const origin=back && parentTab[from.key]===to.key ? from.origin : to.origin;
+    const radial=mask && origin?.width===innerWidth && origin.y<innerHeight &&
+      CSS.supports('mask-composite','exclude') && (!back || !window.scrollY);
+    const wipe=mask && across;
+
+    // Only a narrow feathered strip blends text. Keep the edges aligned
+    // to the viewport instead of stretching one page to fit the other.
+    function frames(incoming,start,end) {
+      if (radial) {
+        const x=origin.x-bounds.left;
+        const y=origin.y-bounds.top-(incoming ? window.scrollY : 0);
+        const reach=Math.hypot(Math.max(x,bounds.width-x),Math.max(origin.y,innerHeight-origin.y))*1.25;
+        const inside=incoming!==back;
+        const edge=(r,transform)=>({
+          transform, maskRepeat:'no-repeat', maskClip:'no-clip',
+          maskImage:'radial-gradient(closest-side,black 82%,transparent)'+(inside?'':',linear-gradient(black,black)'),
+          maskComposite:inside?'add':'exclude',
+          maskPosition:(x-r)+'px '+(y-r)+'px,50% 50%',
+          maskSize:2*r+'px '+2*r+'px,calc(100% + 100px) calc(100% + 100px)'
+        });
+        return [edge(back?reach:1,start),edge(back?1:reach,end)];
+      }
+      if (wipe) {
+        const edge=(right,transform)=>({
+          transform, maskRepeat:'no-repeat', maskClip:'no-clip',
+          maskImage:'linear-gradient('+(sign>0?'to right':'to left')+','+
+            (incoming?'transparent 43%,black 54%':'black 46%,transparent 57%')+')',
+          maskSize:'280% calc(100% + 100px)', maskPosition:right?'100% 50%':'0% 50%'
+        });
+        return [edge(sign<0,start),edge(sign>0,end)];
+      }
+      return [{opacity:incoming?0:1,transform:start},{opacity:incoming?1:0,transform:end}];
+    }
+    const shared=radial ? {duration:back?285:350,easing:back?'cubic-bezier(.5,0,.35,1)':'cubic-bezier(.25,.45,.3,1)'} :
+      wipe ? {duration:300,easing:'cubic-bezier(.32,.12,.23,1)'} : null;
+    const out=old.animate(frames(false,'none',exit),{
+      ...(shared || {duration:135,easing:'cubic-bezier(.28,.1,.48,1)'}),fill:'forwards'});
+    const incoming=to.node.animate(frames(true,enter,'none'),
+      shared || {duration:270,delay:64,easing:'cubic-bezier(.22,.8,.24,1)',fill:'backwards'});
+    let wave;
+    if (radial && !back) {
+      wave=el('div','tap-wave');
+      wave.setAttribute('aria-hidden','true');
+      wave.dataset.glassSkip='';
+      wave.style.left=origin.x+'px';
+      wave.style.top=origin.y+'px';
+      document.body.append(wave);
+      wave.animate([{transform:'scale(.08)',opacity:.9},{transform:'scale(.56)',opacity:.68,offset:.55},{transform:'scale(1)',opacity:0}],
+        {duration:330,easing:'cubic-bezier(.2,.55,.33,1)',fill:'forwards'});
+    }
+    function retire() {
+      out.onfinish=null;
+      out.cancel();
+      delete old.dataset.leaving;
+      if (old!==$('outgoing')) delete old.dataset.glassSkip;
+      for (const k of ['top','left','width']) old.style.removeProperty('--old-'+k);
+      if (old===$('outgoing')) old.querySelector('.page-body').replaceChildren();
+      else old.inert=false;
+    }
+    out.onfinish=retire;
+    function stop() {
+      if (stopMotion!==stop) return;
+      stopMotion=null;
+      if (old.hasAttribute('data-leaving')) retire();
+      incoming.cancel();
+      wave?.remove();
+    }
+    stopMotion=stop;
+    incoming.onfinish=stop;
+    incoming.oncancel=stop;
+  }
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').addEventListener?.('change',()=>stopMotion?.());
+  window.addEventListener('pagehide',()=>stopMotion?.());
+  window.addEventListener('resize',()=>stopMotion?.());
+
+  function view(target,tap) {
     const playing = target === 'study' || target === 'finish';
+    const key=playing ? target : route;
+    const next={node:$(target),key,playing,tab:parentTab[key] || key};
+    movePage(activePage,next,tap);
+    activePage=next;
     for (const id of ['home','library','feature','study','finish']) $(id).hidden = id !== target;
     $('shell').hidden = playing;
     $('app').classList.toggle('playing', playing);
     window.scrollTo(0,0);
-    if (playing) reveal($(target));
   }
   function fillPage(...items) {
     pageBody.replaceChildren(...items.filter(Boolean));
   }
-  function showRoute(focus = false) {
+  function showRoute(focus = false, tap) {
     const sub = features[route];
     const target = sub ? 'feature' : route;
-    view(target);
+    view(target,tap);
     const tab = parentTab[route] || route;
     const prev = $('tabs').dataset.selection;
     $('featureTitle').textContent = sub || '';
@@ -204,10 +316,9 @@
     if (route === 'library') { renderHome(); books(); }
     if (sub) renderFeature[route]();
     if (focus) $(target+'Title').focus({preventScroll:true});
-    const index=key=>tabs.findIndex(a=>a.hash==='#'+key);
-    reveal($(target),prev ? 14*Math.sign(index(tab)-index(prev)) : 0);
+    if (!prev) reveal($(target));
   }
-  function navigate(key, fromHistory = false) {
+  function navigate(key, fromHistory = false, tap) {
     if (busy && !timer) {
       if (fromHistory) {
         pendingRoute = key;
@@ -221,7 +332,7 @@
     close();
     if (!fromHistory && routeOf() !== key) history.pushState(null,'','#'+key);
     route = key;routeVersion++;
-    refresh();showRoute(true);
+    refresh();showRoute(true,tap);
   }
   function applyPendingRoute() {
     if (!pendingRoute) return;
@@ -234,7 +345,7 @@
     const a=e.target.closest('a[href^="#"]');
     if (!a || !routes.has(a.hash.slice(1)) || e.button!==0 || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     e.preventDefault();
-    if (a.hash.slice(1)!==route) navigate(a.hash.slice(1));
+    if (a.hash.slice(1)!==route) navigate(a.hash.slice(1),false,e.detail ? {x:e.clientX,y:e.clientY} : null);
   });
   const renderFeature = {};
   function refresh() {

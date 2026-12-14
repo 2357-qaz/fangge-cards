@@ -20,11 +20,14 @@ function Surface({host}) {
   }, [host]);
   if (host.matches('.choices')) return <GlassLens value={host.dataset.selection} orientation="horizontal" />;
   const field = host.matches('.field');
+  // Keep the old page visible, but exclude its controls from the liquid
+  // bridges between interactive buttons on the new page.
+  const pressable = !field && !host.closest('[data-leaving]');
   const modal = !!host.closest('dialog');
   const tinted = host.matches('.primary, .alternatives button, .danger');
   return <GlassLayer material={tinted ? 'tinted' : 'clear'}
     tint={field ? 0.72 : 0.56} optics={tinted ? undefined : clear}
-    swell={!field} pull={!field && !modal} backdrop={modal ? 'dialog' : 'body'} />;
+    swell={pressable} pull={pressable && !modal} backdrop={modal ? 'dialog' : 'body'} />;
 }
 
 function enhance() {
@@ -44,7 +47,7 @@ function enhance() {
       catch { return; }
       root = createRoot(document.createDocumentFragment());
     }
-    const hosts = document.querySelectorAll('#app > :not([hidden]) [data-glass-host], #panel[open] [data-glass-host]');
+    const hosts = document.querySelectorAll('#app > :is(:not([hidden]),[data-leaving]) [data-glass-host], #panel[open] [data-glass-host]');
     root.render(Array.from(hosts, host => {
       if (!keys.has(host)) keys.set(host, ++count);
       return createPortal(<Surface host={host} />, host, String(keys.get(host)));
@@ -54,7 +57,7 @@ function enhance() {
   // Highlights can change without replacing a screen (tabs, mode, notebook).
   const observer = new MutationObserver(render);
   for (const screen of document.querySelectorAll('#app > *')) {
-    observer.observe(screen, {attributeFilter:['hidden']});
+    observer.observe(screen, {attributeFilter:['hidden','data-leaving']});
   }
   for (const group of document.querySelectorAll('#tabs, #modes')) {
     observer.observe(group, {attributeFilter:['data-selection']});
