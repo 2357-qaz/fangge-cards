@@ -242,11 +242,23 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       await seriesTone(colorScheme);
       assert.equal(await el('#bookFrame canvas').count(),1);
     }
+    await page.evaluate(()=>{
+      window.paneEvents=[];
+      const pane=document.getElementById('panel');
+      pane.addEventListener('animationstart',e=>{
+        if(e.animationName==='pane-rise') paneEvents.push('rise');
+      });
+      new MutationObserver(()=>{if(pane.dataset.closing!==undefined)paneEvents.push('sink');})
+        .observe(pane,{attributeFilter:['data-closing']});
+    });
     await press('#newDeck');
     await el('#panel[open]').waitFor();
     assert.equal(await el('#panel .close:focus').count(),0);
     if (glass) {
       await el('#panelBody .primary[data-glass-ready]').waitFor();
+      await el('#panelMaterial [data-glass-ready] canvas').waitFor();
+      assert.equal(await el('#panelMaterial canvas').count(),1);
+      assert.equal(await el('.panel-glass').getAttribute('data-glass-tone'),colorScheme);
       // A cross-layer glass bridge used to cut off half the submit
       // button. Check both ends of its vertical span, not just the DOM.
       assert.ok(await el('#panelBody .primary').evaluate(b=>{
@@ -260,6 +272,9 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       }),'the dialog action is painted at full height');
     }
     await press('#panel .close');
+    await el('#panel').waitFor({state:'hidden'});
+    assert.deepEqual(await page.evaluate(()=>window.paneEvents),variant==='reduce'?[]:['rise','sink']);
+    assert.equal(await el('#panel[data-closing], #panel[inert]').count(),0);
     await press('#searchToggle');
     assert.ok(await el('#search').evaluate(node=>node===document.activeElement));
     await el('#seriesMaterial').waitFor({state:'hidden'});

@@ -725,3 +725,49 @@ test('CET-6 personal phrases support audio and masked spelling, rich prompts use
   await click('#card');await click('[data-rate=know]');await tick();
   assert.equal($('#spelling').hidden,false);assert.match($('#front').textContent,/平面/);
 });
+
+test('the dialog blocks repeated dismissal, aborts work on exit and cleans up if motion is interrupted',async t=>{
+  const {w,$,click,raw}=page(t,{hash:'#library'});
+  const pane=$('#panel'),before=raw(),exits=[];
+  let dismissed=0;
+  pane.addEventListener('paneldismiss',()=>dismissed++);
+  pane.animate=(frames,timing)=>{
+    const animation={frames,timing,cancel(){this.oncancel?.();}};
+    exits.push(animation);
+    return animation;
+  };
+  await click('[data-action=aiCards]');
+  const cancel=new w.Event('cancel',{cancelable:true});
+  pane.dispatchEvent(cancel);
+  assert.ok(cancel.defaultPrevented);
+  assert.equal(dismissed,1);
+  assert.ok(pane.open && pane.inert && pane.hasAttribute('data-closing'));
+  pane.dispatchEvent(new w.Event('cancel',{cancelable:true}));
+  assert.equal(exits.length,1);
+  assert.equal(exits[0].frames.at(-1).transform,'scale(.97)');
+  exits[0].cancel();
+  assert.ok(!pane.open && !pane.inert && !pane.hasAttribute('data-closing'));
+  await click('#newDeck');await click('#panel .close');
+  exits[1].onfinish();
+  assert.equal(pane.open,false);
+  assert.equal(raw(),before);
+  w.matchMedia=()=>({matches:true});
+  await click('#newDeck');await click('#panel .close');
+  assert.equal(pane.open,false);assert.equal(exits.length,2);
+});
+
+test('switching study mode waits for the modal to release focus before showing the spelling field',async t=>{
+  const {$,click,button}=page(t);
+  await click('#start');await click('#modeBtn');
+  let exit;
+  $('#panel').animate=()=>exit={cancel(){}};
+  await click(button('拼写'));
+  assert.ok($('#panel').inert);
+  assert.ok($('#spelling').hidden);
+  exit.onfinish();await flush();
+  assert.equal($('#panel').open,false);
+  assert.equal($('#spelling').hidden,false);
+  $('#spellingInput').value='intervention';
+  await click('#spelling button');
+  assert.equal($('#answer .good').textContent,'拼写正确');
+});
