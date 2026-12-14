@@ -4,7 +4,8 @@
   'use strict';
   const DAY = 86400000;
   const APP = 'fangge-cards';
-  const KEY = APP + '-v2';
+  const KEY = APP + '-v3';
+  const PREVIOUS = APP + '-v2';
   const LEGACY = APP + '-v1';
   const DAILY = APP + '-daily';
   const SAFETY = APP + '-safety';
@@ -20,8 +21,69 @@
   const int = (v, max = 1e7) => Number.isSafeInteger(v) && v >= 0 && v <= max;
   const emptyDay = () => ({ fresh: 0, wrong: 0, fuzzy: 0, know: 0, extra: 0, retries: 0 });
   const total = d => d.know + d.fuzzy + d.wrong;
-  const blank = () => ({ app: APP, version: 2, epoch: uid(), revision: 0,
-    settings: defaults(), decks: {}, days: {}, skipped: [], updated: 0 });
+  const emptyProgress = () => ({settings:defaults(), decks:{}, days:{}, skipped:[]});
+  const blank = () => ({app:APP, version:3, epoch:uid(), revision:0,
+    ...emptyProgress(), collections:[], updated:0});
+  const idOf = c => c.id ?? c.w;
+  const newId = prefix => prefix+'-'+(root.crypto?.randomUUID?.() || uid());
+  const hasData = doc => !!(count(doc) || doc.skipped.length || doc.collections.length);
+  const collection = (doc,id) => doc.collections.find(d=>d.id===id);
+  const active = (doc,id) => {
+    if (!id) return doc;
+    const deck=collection(doc,id);
+    check(deck,'卡组已被移除，请切换卡组');
+    return deck.progress;
+  };
+  function deckCatalog(deck) {
+    const all=deck.cards.map(c=>({...c,deckId:deck.id}));
+    return {all,ranked:all,byWord:new Map(all.map(c=>[c.id,c])),
+      groups:new Map([[deck.id,{id:deck.id,name:deck.name,cards:all}]])};
+  }
+  function cardFields(input) {
+    const fields={};
+    for(const key of ['front','back','source']) {
+      const value=input[key] ?? '';
+      check(typeof value==='string' && value.length<=(key==='source'?500:12000),'每面最多 12000 字，来源最多 500 字');
+      fields[key]=value.trim();
+    }
+    for(const key of ['frontImage','backImage']) {
+      if (!input[key]) continue;
+      check(typeof input[key]==='string' && input[key].length<=300000 &&
+        /^data:image\/jpeg;base64,[a-zA-Z0-9+\/=]+$/.test(input[key]),'卡片图片无效或过大');
+      fields[key]=input[key];
+    }
+    check((fields.front || fields.frontImage) && (fields.back || fields.backImage),'请填写正面和背面');
+    return fields;
+  }
+  function deckName(doc,name,id) {
+    check(typeof name==='string' && name.trim() && name.trim().length<=48,'卡组名需为 1–48 字');
+    name=name.trim();
+    check(name!=='大学英语六级' && !doc.collections.some(x=>x.id!==id && x.name===name),'已有同名卡组');
+    return name;
+  }
+  function createDeck(doc,name,cards=[]) {
+    const deck={id:newId('d'),name:deckName(doc,name),cards:[],progress:emptyProgress()};
+    addCards(deck,cards);
+    doc.collections.push(deck);
+    return deck;
+  }
+  function addCards(deck,cards) {
+    const batch=cards.map(input=>({id:newId('c'),...cardFields(input)}));
+    deck.cards.push(...batch);
+  }
+  function checkCard(deck,card) {
+    const stored=deck?.cards.find(c=>c.id===card.id);
+    check(stored && ['front','back','source','frontImage','backImage'].every(k=>stored[k]===card[k]),
+      '卡片已在其他页面更改，请重新打开');
+  }
+  function removeCard(deck,id) {
+    const at=deck.cards.findIndex(c=>c.id===id);
+    check(at>=0,'卡片已移除');
+    deck.cards.splice(at,1);
+    const progress=deck.progress;
+    progress.skipped=progress.skipped.filter(k=>k!==id);
+    set(progress,{id,deckId:deck.id},null);
+  }
   function check(test, msg = '备份格式有误，未修改本机记录') {
     if (!test) throw new Error(msg);
   }
@@ -46,11 +108,11 @@
     const ranked = all.slice().sort((a, b) => priority(a) - priority(b));
     return { all, ranked, groups, byWord };
   }
-  const get = (db, c) => db.decks[c.deckId]?.[c.w];
+  const get = (db, c) => db.decks[c.deckId]?.[idOf(c)];
   const count = db => Object.values(db.decks).reduce((sum, d) => sum + Object.keys(d).length, 0);
   function set(db, c, value) {
-    if (value) (db.decks[c.deckId] ||= {})[c.w] = value;
-    else if (db.decks[c.deckId]) delete db.decks[c.deckId][c.w];
+    if (value) (db.decks[c.deckId] ||= {})[idOf(c)] = value;
+    else if (db.decks[c.deckId]) delete db.decks[c.deckId][idOf(c)];
   }
   function validSettings(s) {
     return plain(s) && int(s.limit, 100) && FILTERS.includes(s.filter) && MODES.includes(s.mode);
@@ -62,10 +124,37 @@
     if (legacy) {
       if (!('decks' in src) && !Object.keys(src).length) return blank();
       check(!src.app || src.app === APP);
-    } else check(src.app === APP && [1, 2].includes(src.version), '应用或版本不匹配，未覆盖本机进度');
-    check(plain(src.decks));
-    const db = blank();
-    const v1 = legacy || src.version === 1;
+    } else check(src.app === APP && [1,2,3].includes(src.version), '应用或版本不匹配，未覆盖本机进度');
+    const db=blank();
+    const v1=legacy || src.version===1;
+    loadProgress(db,src,cat,v1,now);
+    if (src.version===3 && !legacy) {
+      check(Array.isArray(src.collections));
+      const ids=new Set();
+      for (const item of src.collections) {
+        check(plain(item) && typeof item.id==='string' && /^d-[a-z0-9-]{5,80}$/.test(item.id) && !ids.has(item.id) && Array.isArray(item.cards));
+        ids.add(item.id);
+        const deck={id:item.id,name:deckName(db,item.name),progress:emptyProgress(),cards:[]};
+        for(const card of item.cards) {
+          check(plain(card) && typeof card.id==='string' && /^c-[a-z0-9-]{5,80}$/.test(card.id) && !ids.has(card.id),'卡片编号无效或重复');
+          ids.add(card.id);
+          deck.cards.push({id:card.id,...cardFields(card)});
+        }
+        loadProgress(deck.progress,item.progress,deckCatalog(deck),false,now);
+        check(['read','reverse'].includes(deck.progress.settings.mode) && deck.progress.settings.filter==='all');
+        db.collections.push(deck);
+      }
+    }
+    if (int(src.updated,8640000000000000)) db.updated=src.updated;
+    if (internal && !v1) {
+      check(typeof src.epoch==='string' && int(src.revision,Number.MAX_SAFE_INTEGER) && int(src.updated,Number.MAX_SAFE_INTEGER));
+      db.epoch=src.epoch; db.revision=src.revision;
+    }
+    if (!internal) check(hasData(db),'没有匹配的学习记录，未覆盖本机进度');
+    return db;
+  }
+  function loadProgress(db,src,cat,v1,now) {
+    check(plain(src) && plain(src.decks));
     // An old date is an absolute UTC day. Translate its boundary once on migration.
     const shift = day(now) - Math.floor(now.getTime() / DAY);
     for (const [id, rows] of Object.entries(src.decks)) {
@@ -94,7 +183,7 @@
         check(/^\d{1,7}$/.test(k) && plain(row));
         const stats = emptyDay();
         for (const f of Object.keys(stats)) {
-          check(int(row[f], cat.all.length + 100));
+          check(int(row[f], cat.groups.size===1 ? 1000000 : cat.all.length + 100));
           stats[f] = row[f];
         }
         check(stats.fresh <= total(stats));
@@ -102,23 +191,14 @@
       }
       check(src.skipped.every(w => cat.byWord.has(w)));
       db.skipped = [...new Set(src.skipped)];
-      if (int(src.updated, 8640000000000000)) db.updated=src.updated;
-      if (internal) {
-        check(typeof src.epoch === 'string' && int(src.revision, Number.MAX_SAFE_INTEGER) && int(src.updated, Number.MAX_SAFE_INTEGER));
-        db.epoch = src.epoch;
-        db.revision = src.revision;
-        db.updated = src.updated;
-      }
     }
-    if (!internal) check(count(db) > 0 || db.skipped.length > 0, '没有匹配的学习记录，未覆盖本机进度');
-    return db;
   }
   function build(cat, db, today, deckId = null) {
     const stats = db.days[today] || emptyDay();
     const box = [], due = [], retry = [], pool = [], skip = new Set(db.skipped);
     const { filter, limit } = db.settings;
     for (const c of deckId ? cat.groups.get(deckId).cards : cat.ranked) {
-      if (skip.has(c.w)) continue;
+      if (skip.has(idOf(c))) continue;
       const st = get(db, c);
       if (!st) {
         if (deckId || filter === 'all' || (filter === 'core' ? c.core : filter === c.series)) pool.push(c);
@@ -190,15 +270,15 @@
     Object.keys(a).every(k => a[k] === b[k]));
   const portable = db => JSON.stringify({ ...db, exportedAt: new Date().toISOString() }, null, 2);
   function repository(cat, disk, locks, notify = () => {}) {
-    let current, saved, temporary = false, invalid = false, badSource;
+    let current, saved, temporary = false, invalid = false, badSource, prior;
     const fail = () => { temporary = true; notify('进度仅在本页，离开前请导出备份'); };
     try {
       saved = disk.getItem(KEY);
-      let old = saved == null ? disk.getItem(LEGACY) : null;
-      badSource = saved ?? old;
-      current = saved != null ? parse(saved, cat, { internal: true }) :
-        old != null ? parse(old, cat, { internal: true, legacy: true }) : blank();
-      if (saved == null) current.epoch = 'initial';
+      prior = saved == null ? disk.getItem(PREVIOUS) : null;
+      const old = saved == null && prior == null ? disk.getItem(LEGACY) : null;
+      badSource = saved ?? prior ?? old;
+      current = badSource != null ? parse(badSource,cat,{internal:true,legacy:old!=null}) : blank();
+      if (saved == null && prior == null) current.epoch = 'initial';
     } catch {
       current = blank();
       if (badSource != null) {
@@ -220,14 +300,14 @@
     // Serialize read-modify-write across installed windows and tabs. In
     // browsers without Web Locks the mutation still starts with a fresh read.
     const locked = fn => locks?.request ? locks.request(KEY, fn) : Promise.resolve().then(fn);
-    function update(change, { replace = false, expected = current.revision, epoch = current.epoch } = {}) {
+    function update(change, { replace = false, durable = false, expected = current.revision, epoch = current.epoch } = {}) {
       return locked(() => {
         check(!invalid || replace, '请先恢复备份，以免覆盖原存档');
         const changed = refresh();
-        if (replace) check(!temporary, '浏览器无法保存，未覆盖当前进度');
-        if (replace) check(!changed && expected === current.revision, '存档已更新，请重新预览');
+        if (replace || durable) check(!temporary, '浏览器无法保存，未覆盖当前进度');
+        if (replace || durable) check(!changed && expected === current.revision, '存档已更新，请重新预览');
         if (epoch !== current.epoch)
-          throw new Error('存档已更换，请返回词库再试');
+          throw new Error('存档已更换，请返回卡组再试');
         const draft = clone(current);
         const next = change(draft) || draft;
         next.revision = current.revision + 1;
@@ -235,15 +315,15 @@
         if (replace) next.epoch = uid();
         const raw = JSON.stringify(next);
         if (!temporary) {
-          const previous = invalid ? badSource : JSON.stringify(current);
+          const previous = invalid ? badSource : (saved ?? JSON.stringify(current));
           try {
             if (replace) {
               check(disk.getItem(KEY) === saved, '原存档已变化，请重新打开页面');
-              if (invalid || count(current) || current.skipped.length) {
+              if (invalid || hasData(current)) {
                 disk.setItem(SAFETY, previous);
                 check(disk.getItem(SAFETY) === previous);
               }
-            } else if (count(current) && (!current.updated || day(new Date(current.updated)) !== day())) {
+            } else if (hasData(current) && (!current.updated || day(new Date(current.updated)) !== day())) {
               try { disk.setItem(DAILY, previous); }
               catch { notify('自动备份失败，建议手动导出'); }
             }
@@ -253,6 +333,7 @@
             invalid = false;
           } catch {
             if (replace) throw new Error('无法安全备份或保存，已取消替换');
+            if (durable) throw new Error('浏览器空间不足，未保存。请先导出备份，或缩小图片和导入批次');
             fail();
           }
         }
@@ -260,13 +341,13 @@
         return current;
       });
     }
-    return { get data() { return current; }, get needsMigration() { return saved==null && !invalid && !temporary && count(current)>0; },
+    return { get data() { return current; }, get needsMigration() { return saved==null && !invalid && !temporary && (prior!=null || count(current)>0); },
       get temporary() { return temporary; },
       get invalid() { return invalid; }, get raw() { return invalid ? badSource : portable(current); },
       refresh, update, backup: k => disk?.getItem(k),
       replace: (db, expected) => update(() => clone(db), { replace: true, expected }) };
   }
-  const api = { day, dateOf, catalog, blank, parse, count, emptyDay, build, grade, get,
+  const api = { PREVIOUS,idOf,deckCatalog,active,collection,cardFields,checkCard,createDeck,addCards,removeCard,deckName,emptyProgress,hasData,day, dateOf, catalog, blank, parse, count, emptyDay, build, grade, get,
     undoGrade, repository, same, total, portable, MODES, KEY, DAILY, SAFETY, LEGACY, GRADES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Fangge = api;

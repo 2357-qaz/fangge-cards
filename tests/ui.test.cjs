@@ -5,12 +5,13 @@ const path=require('node:path');
 const {JSDOM}=require('jsdom');
 const F=require('../core'), cat=F.catalog(require('../bank'));
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-const code=['bank.js','core.js','app.js'].map(read).join('\n');
+const code=['bank.js','core.js','content.js','workshop.js','app.js'].map(read).join('\n');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function page(t,{limit=2,legacy,seed,voice=false,hash=''}={}) {
   const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://example.test/cards/'+hash});
   const w=dom.window, $=selector=>w.document.querySelector(selector);
   t.after(()=>w.close());
+  w.TextDecoder=TextDecoder;w.TextEncoder=TextEncoder;
   w.scrollTo=()=>{};
   w.HTMLDialogElement.prototype.showModal=function(){this.open=true;};
   w.HTMLDialogElement.prototype.close=function(){this.open=false;};
@@ -162,9 +163,9 @@ test('legacy pinned before first answer, preview backup, cancel and restore',asy
   const {$,w,click,state,button}=page(t,{legacy});await flush();
   assert.deepEqual(JSON.parse(w.localStorage.getItem(F.LEGACY)),legacy);
   assert.equal(F.count(state()),1);
-  await click('.main-nav a[href="#plan"]');await click('#backupBtn');await click(button('清空当前进度'));
+  await click('.main-nav a[href="#plan"]');await click('#backupBtn');await click(button('清空所有学习进度'));
   await click(button('取消'));assert.equal(F.count(state()),1);
-  await click(button('清空当前进度'));await click(button('确认清空'));
+  await click(button('清空所有学习进度'));await click(button('确认清空'));
   assert.equal(F.count(state()),0);
   assert.match($('#pageBody').textContent,/暂无学习进度可导出/);
   await click('#pageBody .backup');await click(button('确认恢复'));assert.equal(F.count(state()),1);
@@ -243,4 +244,54 @@ test('mixed ratings still offer a separate focused retry',async t=>{
   assert.match($('#remaining').textContent,/1 \/ 1/);
   await rate('know');
   assert.equal(raw(),before);
+});
+
+test('built-in and optional samples render offline with no external images or active markup',async t=>{
+  const {w,$,click,state}=page(t,{hash:'#library'});
+  for(const index of [0,1]){
+    await click('#newDeck');
+    await click(w.document.querySelectorAll('#panelBody .deck-option')[index]);
+    const d=state().collections[index];assert.equal(d.cards.length,6);
+    assert.equal($('#libraryDeck').textContent,d.name);
+    for(const c of d.cards)for(const key of ['front','back']){
+      const view=w.FanggeContent.side(c,key);
+      assert.ok(!view.querySelector('.math-error'),c[key]);
+      assert.ok(!view.textContent.includes('$'),c[key]);
+    }
+  }
+  const view=w.FanggeContent.side({front:'<img src=x> ![img](https://example.test) [link](https://example.test) **定义** \\(v=x/t\\)\n\n$$\n\\frac{x}{y}\n$$'},'front');
+  assert.ok(!view.querySelector('img,a,iframe,script'));
+  assert.equal(view.querySelector('strong').textContent,'定义');
+  assert.equal(view.querySelectorAll('.katex').length,2);
+  assert.ok(w.FanggeContent.side({front:'$\\badFormula$'},'front').querySelector('.math-error'));
+});
+test('CSV quoting, tabs, Markdown, pasted pairs, Anki TXT, duplicates and limits',async t=>{
+  const {w}=page(t);
+  const {readCards,checkRows}=w.FanggeContent;
+  const read=async(text,name)=>checkRows(await readCards(name&&{name,size:Buffer.byteLength(text),arrayBuffer:async()=>new TextEncoder().encode(text)},text),{cards:[{front:'A',back:'1'}]});
+  const csv=await read('\uFEFF正面,背面,来源\r\n"重力,大小","答案\n第二行",教材\r\nA,1,x\r\nB,,x\r\nC,1,,extra','study.csv');
+  assert.equal(csv.cards.length,1);assert.equal(csv.cards[0].back,'答案\n第二行');
+  assert.equal(csv.duplicate,1);assert.deepEqual([...csv.invalid],[4,5]);
+  const md=await read('## 第一题\n**概念**\n\n---\n## 第二题\n$y=x$','study.md');
+  assert.equal(md.cards.length,2);assert.equal(md.cards[0].back,'**概念**');
+  assert.equal((await read('f :: g\nf :: g\nbad')).duplicate,1);
+  assert.equal((await read('\tB\tC\nA\t2\nD\t','a.tsv')).invalid.length,2);
+  assert.equal((await read('#separator:tab\n#html:true\n题\t<b>解</b><br>思路\t其他','a.txt')).cards[0].back,'解\n思路');
+  assert.throws(()=>checkRows(Array.from({length:3001},(_,i)=>['q'+i,'a']),{cards:[]}));
+  await assert.rejects(readCards({name:'huge.csv',size:17*1024*1024}));
+});
+test('old snapshots only replace English, reset and undo keep every custom card',async t=>{
+  const seed=F.blank(),d=F.createDeck(seed,'笔记',[{front:'问题',back:'答案'}]);
+  F.grade(d.progress,F.deckCatalog(d).all[0],'know',F.day());
+  const {w,$,click,button,state}=page(t,{seed});
+  const old={...F.blank(),version:2};delete old.collections;
+  F.grade(old,cat.ranked[0],'wrong',F.day());
+  w.localStorage.setItem(F.PREVIOUS,JSON.stringify(old));
+  await click('#tab-plan');await click('#backupBtn');await click('#pageBody .backup');await click(button('确认恢复'));
+  assert.equal(F.count(state()),1);assert.deepEqual(state().collections,[d]);
+  await click(button('清空所有学习进度'));await click(button('确认清空'));
+  assert.equal(F.count(state().collections[0].progress),0);assert.deepEqual(state().collections[0].cards,d.cards);
+  await click('#pageBody .backup');await click(button('确认恢复'));
+  assert.equal(F.count(state().collections[0].progress),1);
+  assert.equal($('#toast').hidden,false);
 });
