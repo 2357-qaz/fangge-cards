@@ -27,9 +27,11 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
   const share=button('分享照片与文字',sharePhotos,'outline');
   let loading=false,controller,mode='chat',drafts=[],previousText,scroll=0;
   try{if(localStorage.getItem(routeKey)==='api')mode='api';}catch{}
+  const stop=()=>{controller?.abort();reading?.abort();};
+  panel.addEventListener('paneldismiss',stop,{once:true});
   panel.addEventListener('close',()=>{
-    controller?.abort();
-    reading?.abort();notes.value=result.value='';
+    panel.removeEventListener('paneldismiss',stop);
+    stop();notes.value=result.value='';
     pictures.length=drafts.length=0;
     if(!panel.open)panel.querySelector('#panelBody').replaceChildren();
   },{once:true});
@@ -125,7 +127,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
       if(job.signal.aborted || !send.isConnected || !panel.open)return;
       load(text);
     } catch(e) {
-      if (!send.isConnected || !panel.open)return;
+      if (!send.isConnected || !panel.open || panel.inert)return;
       if(job.signal.aborted) return toast(job.signal.reason==='cancel'?'已取消':'请求超时，请稍后重试');
       if(/设置已变化/.test(e.message))refreshService();
       if(e instanceof TypeError)throw Error('连接失败，请检查网络、服务地址和跨域设置');

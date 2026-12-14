@@ -182,14 +182,15 @@
     <button data-glass-host data-action="undo" id="endUndo" class="link">撤销上一次</button>
   </section>
 </main>
-<dialog id="panel" aria-labelledby="panelTitle">
+<dialog id="panel" aria-labelledby="panelTitle" data-glass-skip>
+  <div id="panelMaterial" aria-hidden="true"></div>
   <header class="row">
     <h2 id="panelTitle" tabindex="-1" autofocus></h2>
     <button data-glass-host type="button" class="quiet close" data-action="close" aria-label="关闭">
       <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg>
     </button>
   </header>
-  <div id="panelBody"></div>
+  <div id="panelScroll"><div id="panelBody"></div></div>
 </dialog>
 <div id="toast" data-glass-skip role="status" hidden></div>
 <input id="file" type="file" accept=".json,application/json" hidden>

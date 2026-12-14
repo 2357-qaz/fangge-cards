@@ -23,6 +23,14 @@ const card = {
   dark:{borderColor:'#ffffff', borderAlpha:.14, outlineAlpha:0}
 };
 
+// GlassDialog's frosted GlassCard, tinted to match the paper and charcoal
+// palettes. The native dialog owns keyboard navigation and modal focus.
+const pane = {
+  borderColor:'#4d351c', borderAlpha:.1, borderWidth:.3, frostMix:.89,
+  frostEdge:1.15, bendDepth:.7, bendCurve:12,
+  dark:{tintColor:'#231f1c', borderColor:'#ffffff', borderAlpha:.65, outlineAlpha:0}
+};
+
 function Surface({host}) {
   useLayoutEffect(() => {
     const canvas = host.querySelector(':scope > canvas');
@@ -50,6 +58,8 @@ function enhance() {
   const simple = matchMedia('(prefers-reduced-motion: reduce), (prefers-reduced-transparency: reduce), (forced-colors: active)');
   const keys = new WeakMap();
   const material = document.getElementById('seriesMaterial');
+  const panel = document.getElementById('panel');
+  const paneHost = document.getElementById('panelMaterial');
   const wantsCard = () => {
     if (material.hidden || document.querySelector('#books [data-folding]')) return false;
     const height = material.clientHeight;
@@ -89,7 +99,7 @@ function enhance() {
       root = createRoot(document.createDocumentFragment());
     }
     if (plan && !warming) warming = warmSweep();
-    const hosts = document.querySelectorAll('#app > :is(:not([hidden]),[data-leaving]) [data-glass-host]:not(.series-card), #panel[open] [data-glass-host]');
+    const hosts = document.querySelectorAll('#app > :is(:not([hidden]),[data-leaving]) [data-glass-host]:not(.series-card), #panel[open] [data-glass-host]:not(.panel-glass)');
     // A large collection can have hundreds of closed plan rows.
     const surfaces = Array.from(hosts).filter(host=>!host.closest('details:not([open])')).map(host => {
       if (!keys.has(host)) keys.set(host, ++count);
@@ -101,6 +111,11 @@ function enhance() {
     if (showingCard) {
       surfaces.push(createPortal(
         <GlassCard className="series-card" tint={.68} blur={6} optics={card} />, material, 'series'
+      ));
+    }
+    if (panel.open && !panel.hasAttribute('data-resizing')) {
+      surfaces.push(createPortal(
+        <GlassCard className="panel-glass" tint={.8} blur={12} optics={pane} />, paneHost, 'pane'
       ));
     }
     root.render(surfaces);
@@ -131,7 +146,7 @@ function enhance() {
     if (root && showingCard !== wantsCard()) render();
   }).observe(material);
   observer.observe(document.querySelector('#deckBar'), {attributeFilter:['data-droplet']});
-  observer.observe(document.querySelector('#panel'), {attributeFilter:['open']});
+  observer.observe(panel, {attributeFilter:['open','data-resizing']});
   simple.addEventListener('change', render);
   render();
 }

@@ -88,22 +88,87 @@
   function toast(text) {
     const t = $('toast');
     clearTimeout(toastHandle);
-    (panel.open ? panel : document.body).append(t);
+    (panel.open && !panel.inert ? panel : document.body).append(t);
     t.textContent = text;
     t.hidden = false;
     reveal(t);
     toastHandle = setTimeout(() => { t.hidden = true; }, 3000);
   }
-  function modal(title,...items) {
-    $('toast').hidden=true;
-    $('panelTitle').textContent = title;
-    body.replaceChildren(...items.filter(Boolean));
-    if (!panel.open) panel.showModal();
-    else reveal(body);
-    panel.scrollTop = 0;
+  // Keep a single native dialog, including when the next step reuses live
+  // inputs. Change its height without stretching text or cloning forms.
+  let resizePane, lastHeight=0;
+  const paneMotion=()=>panel.animate && !reduce() && !matchMedia('(forced-colors: active)').matches;
+  function stopResize() {
+    resizePane?.cancel();
+    resizePane=null;
+    delete panel.dataset.resizing;
   }
-  function close() { if (panel.open) panel.close(); }
+  // Watch the natural content, not the animated scrollport. This also
+  // covers AI route switches and preview toggles inside an open form.
+  if(window.ResizeObserver) {
+    const fit=new ResizeObserver(()=>{
+      if(!panel.open || panel.inert || !lastHeight || !paneMotion())return;
+      const from=resizePane?panel.offsetHeight:lastHeight;
+      stopResize();
+      const to=lastHeight=panel.offsetHeight;
+      if(Math.abs(from-to)<4)return;
+      panel.dataset.resizing='';
+      const motion=panel.animate([{height:from+'px'},{height:to+'px'}],
+        {duration:slideMs(260),easing:'cubic-bezier(.22,.82,.25,1)'});
+      resizePane=motion;
+      motion.onfinish=motion.oncancel=()=>{if(resizePane===motion)stopResize();};
+    });
+    fit.observe(body);
+    fit.observe(panel.querySelector('header'));
+    window.addEventListener('resize',()=>{
+      stopResize();
+      if(panel.open)lastHeight=panel.offsetHeight;
+    });
+  }
+  function modal(title,...items) {
+    if(panel.inert)return;
+    $('toast').hidden=true;
+    const heading=$('panelTitle');
+    heading.textContent = title;
+    body.replaceChildren(...items.filter(Boolean));
+    $('panelScroll').scrollTop=0;
+    if (!panel.open) {
+      panel.style.setProperty('--rise',slideMs(600)+'ms');
+      panel.style.setProperty('--fade',slideMs(200)+'ms');
+      panel.style.setProperty('--sink',slideMs(150)+'ms');
+      panel.showModal();
+      lastHeight=panel.offsetHeight;
+      return;
+    }
+    heading.focus({preventScroll:true});
+    if(paneMotion()){reveal(body);reveal(heading);}
+  }
+  function close() {
+    if(!panel.open || panel.inert)return;
+    panel.dispatchEvent(new Event('paneldismiss'));
+    if(!paneMotion())return panel.close();
+    // Hold the modal barrier through the exit. A second tap cannot hit
+    // either the action again or an unrelated control on the page.
+    panel.inert=true;
+    panel.dataset.closing='';
+    const {transform,opacity}=getComputedStyle(panel);
+    const exit=panel.animate([{transform,opacity},{transform:'scale(.97)',opacity:0}],
+      {duration:slideMs(150),easing:'cubic-bezier(.23,1,.32,1)',fill:'forwards'});
+    const finish=()=>{
+      exit.oncancel=exit.onfinish=null;
+      exit.cancel();
+      stopResize();
+      panel.inert=false;
+      delete panel.dataset.closing;
+      panel.close();
+    };
+    exit.oncancel=exit.onfinish=finish;
+  }
   actions.close = close;
+  panel.addEventListener('cancel',e=>{e.preventDefault();close();});
+  panel.addEventListener('keydown',e=>{
+    if(e.metaKey && e.key==='.') {e.preventDefault();close();}
+  });
   panel.addEventListener('click', e => {
     if (e.target !== panel) return;
     const r = panel.getBoundingClientRect();
@@ -910,7 +975,7 @@
     backup.dataset.glassHost='';
     backup.href='#backup';
     backup.id='backupBtn';
-    const service=button('制卡 API 设置',()=>window.FanggeService.configure({el,button,modal,toast,row,fieldFor,panel}));
+    const service=button('制卡 API 设置',()=>window.FanggeService.configure({el,button,modal,toast,row,fieldFor,panel,dismiss:close}));
     service.id='apiSettings';
     for (const host of [save,backup,service]) {
       host.addEventListener('pointerdown',e=>{

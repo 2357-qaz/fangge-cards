@@ -273,7 +273,7 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
       preview.hidden=!preview.hidden;
       for(const sec of [...sections,ref,chapter.box])sec.hidden=!preview.hidden;
       toggle.querySelector('span').textContent=preview.hidden?'预览':'继续编辑';
-      panel.scrollTop=0;
+      panel.querySelector('#panelScroll').scrollTop=0;
     });
     const submit=action(editing?'保存更改':'保存卡片',()=>{
       const v=read(),target=chapter.read();

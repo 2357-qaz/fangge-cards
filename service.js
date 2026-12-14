@@ -57,7 +57,7 @@ window.FanggeService=(()=>{
       return new TextDecoder().decode(token);
     }catch{throw Error('无法读取访问码，请重新保存 API 设置');}
   }
-  function configure({el,button,modal,toast,row,fieldFor,panel},back){
+  function configure({el,button,modal,toast,row,fieldFor,panel,dismiss},back){
     const address=el('input'),access=el('input'),info=el('p','','正在读取本机设置…');
     Object.assign(address,{type:'url',placeholder:'https://…/v1/cards',autocomplete:'off',autocapitalize:'off',spellcheck:false});
     Object.assign(access,{type:'password',autocomplete:'off',maxLength:512,placeholder:'由制卡服务提供'});
@@ -83,7 +83,7 @@ window.FanggeService=(()=>{
         try{localStorage.setItem('fangge-ai-mode',remove?'chat':'api');}catch{}
         access.value='';
         if(!submit.isConnected || !panel.open)return;
-        if(back)back();else panel.close();
+        if(back)back();else dismiss();
         toast(remove?'本机配置已清除':'制卡设置已保存');
       }finally{lock(false);}
     }
