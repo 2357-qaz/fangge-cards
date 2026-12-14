@@ -34,7 +34,9 @@ module.exports=async function study(browser,url,blockServer) {
   try{
     await p.goto(url+'#library');
     await p.waitForFunction(()=>!!navigator.serviceWorker.controller);
-    await tap('#newDeck');await p.locator('[aria-label=卡组名]').fill('物理');await btn('创建卡组');
+    await tap('#searchToggle');await p.locator('#search').fill('物理');await tap('#newDeck');
+    assert.equal(await p.locator('[aria-label=卡组名]').inputValue(),'物理');
+    await btn('创建卡组');
     assert.equal((await saved()).cards.length,0);
     await tap('[data-action=newCard]');
     await p.locator('[aria-label=正面]').fill('**速度** $v$');
@@ -89,10 +91,24 @@ module.exports=async function study(browser,url,blockServer) {
     await tap('#start');assert.ok(await p.locator('#front .katex').count());
     assert.equal(await p.locator('#answer').textContent(),'');
     await tap('#card');assert.match(await p.locator('#answer').textContent(),/何时有解/);
-    await tap('#study .back');await tap('#homeDeck');await tap('.deck-option');
+    await tap('#study .back');await p.locator('#homeDeck').selectOption({index:0});
     await waitClosed();assert.equal(await p.locator('#scope').textContent(),'大学英语六级');
     assert.equal(await p.locator('#modes button').count(),4);
     assert.deepEqual((await state()).decks,{});
+    await tap('#tab-library');
+    const before=await state();
+    await p.locator('#libraryPicker').selectOption({label:'线性代数　0 / 6'});
+    assert.equal(await p.locator('#scope').innerText(),'线性代数');
+    await tap('#searchToggle');await tap('[data-scope=decks]');
+    await p.locator('#search').fill('物理');
+    await tap('.found-deck');
+    assert.equal(await p.locator('#libraryDeck').innerText(),'物理');
+    await tap('#searchToggle');await tap('[data-scope=cards]');
+    await p.locator('#search').fill('第一章');
+    assert.equal(await p.locator('.card-line').count(),1);
+    await tap('#searchToggle');await p.reload();
+    assert.equal(await p.locator('#libraryDeck').innerText(),'物理');
+    assert.deepEqual(await state(),before);
     assert.deepEqual(errors,[]);
     console.log('PASS',browser.browserType().name(),'author, grade, update, offline XLSX/Anki imports, deck isolation');
   } catch(error) {

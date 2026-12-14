@@ -434,28 +434,189 @@
     const order = c => frontText(c).toLowerCase() === q ? 0 : frontText(c).toLowerCase().startsWith(q) ? 1 : 2;
     return matches.sort((a,b)=>order(a)-order(b));
   }
-  const expanded = new Set(['advanced']);
+  // Keep the native menu, touch target and accessible name intact. Its closed
+  // caption can place the current title and progress on opposite ends.
+  const pickers=[$('homeDeck'),$('libraryPicker')];
+  const deckBar=$('deckBar'),search=$('search'),searchToggle=$('searchToggle');
+  const scopes=[...deckBar.querySelectorAll('[data-scope]')];
+  let scope='all';
+  function deckChoices() {
+    return [['','大学英语六级',db.data,english.all.length],
+      ...db.data.collections.map(d=>[d.id,d.name,d.progress,d.cards.length])];
+  }
+  function renderPickers() {
+    const labels=deckChoices().map(([id,name,progress,total])=>[id,name+'　'+F.count(progress)+' / '+total]);
+    for(const field of pickers) {
+      if (field.length!==labels.length || labels.some(([id,text],i)=>
+        field.options[i].value!==id || field.options[i].textContent!==text)) {
+        field.replaceChildren(...labels.map(([id,text])=>new Option(text,id)));
+      }
+      field.value=activeId;
+    }
+    $('scope').textContent=$('libraryDeck').textContent=deckTitle();
+  }
+  function activateDeck(id) {
+    close();
+    const changed=activeId!==id;
+    if(changed && !search.hidden) setSearch(false);
+    selectDeck(id);
+    renderHome();
+    if(route==='library') books();
+    else if(route!=='home') showRoute();
+    if(changed && (route==='home'||route==='library')) reveal($(route==='home'?'summary':'books'));
+  }
+  for(const field of pickers) field.addEventListener('change',()=>{
+    const id=field.value;
+    refresh();
+    activateDeck(id);
+  });
+
+  function setSearch(on) {
+    if(!on) { search.value='';scope='all'; }
+    search.hidden=!on;
+    $('deckCaption').hidden=on;
+    deckBar.toggleAttribute('data-searching',on);
+    searchToggle.setAttribute('aria-expanded',String(on));
+    searchToggle.title=on?'退出搜索':'搜索卡组或卡片';
+    searchToggle.setAttribute('aria-label',searchToggle.title);
+    for(const b of scopes) b.inert=!on;
+    updateScope();
+  }
+  function updateScope() {
+    const labels={all:'综合搜索',decks:'搜索卡组',cards:'本组卡片'};
+    search.placeholder=labels[scope];
+    search.setAttribute('aria-label',scope==='all'?'搜索卡组或本组卡片':scope==='decks'?'搜索卡组':'搜索'+deckTitle()+'中的卡片');
+    for(const b of scopes) b.setAttribute('aria-pressed',String(scope===b.dataset.scope));
+    const state=!search.hidden && !search.value ? 'apart':'merged';
+    if(deckBar.dataset.droplet!==state) deckBar.dataset.droplet=state;
+  }
+  function toggleSearch(on) {
+    setSearch(on);
+    (on?search:searchToggle).focus({preventScroll:true});
+    books();
+    reveal($('books'));
+  }
+  searchToggle.addEventListener('click',()=>toggleSearch(search.hidden));
+  for(const b of scopes) b.addEventListener('click',()=>{
+    scope=scope===b.dataset.scope?'all':b.dataset.scope;
+    search.focus({preventScroll:true});
+    books();
+  });
+  search.addEventListener('input',()=>{
+    if(search.hidden) setSearch(true);
+    books();
+  });
+  deckBar.addEventListener('keydown',e=>{
+    if(search.hidden || e.isComposing) return;
+    if(e.key==='Escape'){
+      e.preventDefault();
+      if(search.value){search.value='';books();}
+      else toggleSearch(false);
+    } else if(e.target===search && e.key==='ArrowDown') {
+      const first=$('books').querySelector('.wordline');
+      if(first){e.preventDefault();first.focus();}
+    } else if(e.target===search && e.key==='Enter' && search.value.trim()){
+      e.preventDefault();
+      $('books').querySelector('.wordline')?.click();
+    } else if(e.target===search && e.key==='Backspace' && !search.value && scope!=='all'){
+      scope='all';books();
+    }
+  });
+  function searchResults(list,q) {
+    const names=scope==='cards'?[]:deckChoices().filter(([,name])=>name.toLowerCase().includes(q.toLowerCase()));
+    const cards=scope==='decks' || (!q && scope==='all')?[]:filtered(cat.all,q);
+    list.replaceChildren();
+    const heading=(title,count)=>{
+      const h=el('h3','result-heading',title);
+      h.append(el('small','',count));
+      list.append(h);
+    };
+    if(names.length) {
+      heading('卡组',names.length);
+      for(const [id,name,progress,total] of names) {
+        const option=button('',()=>{
+          setSearch(false);
+          activateDeck(id);
+          $('libraryPicker').focus({preventScroll:true});
+        },'wordline found-deck');
+        option.append(el('b','',name),el('small','',F.count(progress)+' / '+total));
+        if(id===activeId) option.setAttribute('aria-current','true');
+        list.append(option);
+      }
+    }
+    if(cards.length) {
+      heading(deckTitle(),cards.length);
+      const hits=el('div');
+      wordList(hits,cards,c=>entry(c));
+      list.append(hits);
+    }
+    if(!names.length && !cards.length) list.append(el('p','empty','没有匹配项'));
+  }
+
+  // Keep each section independent across searches and in-page navigation.
+  const expanded=new Set();
+  function disclosure(section,key,title,body) {
+    let motion;
+    section.open=expanded.has(key);
+    function remember(open) {
+      if(open) expanded.add(key); else expanded.delete(key);
+    }
+    section.addEventListener('toggle',()=>{
+      if(section.isConnected && !motion) remember(section.open);
+    });
+    title.addEventListener('click',event=>{
+      if(event.defaultPrevented) return;
+      event.preventDefault();
+      const opening=!section.open || section.hasAttribute('data-closing');
+      remember(opening);
+      // Reverse from the height currently on screen, including mid-gesture.
+      const start=section.open ? body.getBoundingClientRect().height : 0;
+      const opacity=section.open ? +getComputedStyle(body).opacity : .35;
+      motion?.cancel();
+      motion=null;
+      const finish=()=>{
+        section.open=opening;
+        section.removeAttribute('data-closing');
+        body.inert=false;
+        motion?.cancel();
+        motion=null;
+      };
+      if(reduce() || !body.animate) return finish();
+      section.open=true;
+      section.toggleAttribute('data-closing',!opening);
+      body.inert=!opening;
+      const end=opening ? body.offsetHeight : 0;
+      const distance=Math.abs(end-start);
+      if(distance<1) return finish();
+      const duration=slideMs((opening?240:190)+Math.min(65,distance*.07));
+      const animation=body.animate([
+        {height:start+'px',opacity},{height:end+'px',opacity:opening?1:.35}
+      ],{duration,fill:'both',easing:opening?'cubic-bezier(.24,.76,.26,1)':'cubic-bezier(.42,0,.27,1)'});
+      motion=animation;
+      animation.onfinish=()=>{if(motion===animation) finish();};
+    });
+  }
   function books() {
-    const list = $('books'), q = $('search').value.trim();
+    const list=$('books'),q=search.value.trim();
     const custom=isCustom();
-    list.classList.toggle('custom',custom);
-    $('authorTools').hidden=!custom;
-    $('libraryDeck').textContent=deckTitle();
-    $('search').placeholder=custom?'搜索正面、背面或来源':'搜索单词或释义';
-    $('search').setAttribute('aria-label',$('search').placeholder);
-    if(custom) return wordList(list,filtered(cat.all,q),c=>entry(c),q?'没有匹配的卡片':'还没有卡片');
-    if (q) return wordList(list,filtered(cat.all,q), c => entry(c), '没有找到匹配的单词');
+    const searching=!search.hidden;
+    list.classList.toggle('custom',custom && !searching);
+    list.classList.toggle('searching',searching);
+    $('authorTools').hidden=!custom || searching;
+    if(searching) {
+      updateScope();
+      return searchResults(list,q);
+    }
+    if(custom) return wordList(list,cat.all,c=>entry(c),'还没有卡片');
     list.replaceChildren();
     const today = F.day(), dbNow = data(), skip = new Set(dbNow.skipped);
     for (const [series,name] of [['advanced','真题进阶'],['core','真题核心 · 新增'],['original','六级词库']]) {
-      const section = el('details','paper'), title = el('summary','',name);
-      section.open = expanded.has(series);
-      section.addEventListener('toggle',()=>{
-        if (!section.isConnected) return;
-        if (section.open) expanded.add(series); else expanded.delete(series);
-      });
-      let n = 0,seen = 0;
-      section.append(title);
+      const section=el('details','paper series'),title=el('summary'),body=el('div','series-body');
+      title.dataset.glassHost='';
+      title.append(el('span','series-name',name));
+      section.append(title,body);
+      disclosure(section,series,title,body);
+      let n=0,seen=0;
       for (const deck of cat.groups.values()) {
         if (deck.cards[0].series !== series) continue;
         const plan = F.build(cat, dbNow, today, deck.id);
@@ -465,19 +626,21 @@
         seen += studied;
         const line = button('', () => fromDeck(deck.id), 'deck');
         const info = el('span');
+        const summary='已学 '+studied+' / '+deck.cards.length+(plan.left?' · 新词 '+plan.left:'');
         info.append(el('b','',deck.name.split(' · ').pop().replace('新增 ', '')+' 词'),
-          el('small','', '已学 '+studied+' / '+deck.cards.length+' · 新词 '+plan.left));
+          el('small','',summary));
         const text = !active.length ? '均已跳过' : plan.dueCount ? '待复习 '+plan.dueCount :
           plan.queue.length ? '学习' : '自由练习';
         line.disabled = !active.length;
-        line.append(info,el('span','badge'+(plan.dueCount?' hot':''),text));
-        section.append(line);
+        line.append(info,el('span','deck-state'+(plan.dueCount?' red':''),text));
+        body.append(line);
       }
-      title.append(el('small','',seen+' / '+n));
+      const total=el('small','series-total',seen+' / '+n);
+      total.style.setProperty('--progress',(seen/n*100)+'%');
+      title.append(total);
       list.append(section);
     }
   }
-  $('search').addEventListener('input',books);
   let renderedDay = F.day();
   function renderHome() {
     renderedDay = F.day();
@@ -489,13 +652,13 @@
     $('ledgerDate').dateTime=day.toISOString().slice(0,10);
     $('ledgerDate').textContent = dateText(renderedDay)+' · 周'+'日一二三四五六'[day.getUTCDay()];
     const custom=isCustom();
-    $('scope').textContent=deckTitle();
+    renderPickers();
     $('errorsLabel').textContent=answerLabel();
     $('deckDrill').hidden=!custom;
     $('deckDrill').disabled=custom && s.skipped.length===cat.all.length;
     $('pairsLink').hidden=custom;
     $('pairCount').textContent = pairs.length+' 组';
-    $('subtitle').textContent = '已学 '+F.count(s)+' / '+cat.all.length;
+    $('deckCount').textContent = F.count(s)+' / '+cat.all.length;
     $('skippedBtnLabel').textContent = '已跳过 '+s.skipped.length;
     $('missCount').textContent = cat.all.filter(c=>state(c)?.misses && !s.skipped.includes(idOf(c))).length;
     const meta = (label,a,b) => {
@@ -528,7 +691,6 @@
     if (!$('extra').hidden) $('extraLabel').textContent = '追加 '+Math.min(10,p.left)+units();
     $('start').hidden = !$('extra').hidden;
     $('homeTitle').textContent = !p.queue.length && done ? '今日已完成' : '今日任务';
-    $('homeDeck').setAttribute('aria-label','切换卡组，当前'+deckTitle());
   }
   async function changeMode(k) {
     if (busy) return;
@@ -1063,7 +1225,7 @@
       confirm.disabled=true;
       try {
         await db.replace(dbNext,rev);
-        warning('');close();selectDeck(activeId);$('search').value='';renderHome();if (route==='backup' && !session) renderFeature.backup();
+        warning('');close();selectDeck(activeId);setSearch(false);renderHome();if (route==='backup' && !session) renderFeature.backup();
         toast('已'+verb+'，可在备份中查看历史记录');
       } finally { confirm.disabled=false; }
     },'outline danger');
@@ -1189,18 +1351,10 @@
     if (db.temporary && db.data.revision) {e.preventDefault();e.returnValue='';}
   });
   const workshop=window.createWorkshop({
-    db,selected,el,row,button,fieldFor,modal,toast,safe,panel,
-    activate(id) {
-      close();
-      if(activeId!==id) $('search').value='';
-      selectDeck(id);
-      renderHome();
-      if(route==='library') books();
-      else if(route!=='home') showRoute();
-    }
+    db,selected,el,row,button,fieldFor,modal,toast,safe,panel,activate:activateDeck
   });
   Object.assign(actions,{
-    switchDeck:workshop.picker,newDeck:workshop.create,newCard:()=>workshop.edit(),
+    newDeck:()=>workshop.create(search.value.trim().slice(0,48)),newCard:()=>workshop.edit(),
     manageDeck:workshop.manage,importCards:workshop.importCards
   });
   if (route !== 'home' && route !== 'library') renderHome();

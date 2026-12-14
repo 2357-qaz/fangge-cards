@@ -155,6 +155,47 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     }
     await page.goBack();
     await page.getByRole('heading',{name:'我的卡组',exact:true}).waitFor();
+    await page.waitForFunction(()=>!document.querySelector('[data-leaving]'));
+    assert.equal(await el('#books details[open]').count(),0);
+    assert.equal(await el('#deckBar select').count(),1);
+    assert.ok(await el('#libraryPicker').evaluate(s=>{
+      const rect=s.getBoundingClientRect();
+      return document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2)===s;
+    }), 'native menu hit target');
+    if(glass) await el('#deckBar[data-glass-ready]').waitFor();
+    await press('#searchToggle');
+    assert.ok(await el('#search').evaluate(node=>node===document.activeElement));
+    if(glass) await page.waitForFunction(()=>[...document.querySelectorAll('[data-glass-drop]')].every(b=>
+      Number(b.style.getPropertyValue('--glass-drop-out'))>.96));
+    await aligned('#deckBar [data-glass-drop]');
+    await press('[data-scope=cards]');
+    await el('#search').fill('intervention');
+    assert.match(await el('#books .wordline').first().innerText(),/intervention/);
+    assert.equal(await el('#deckBar').getAttribute('data-droplet'),'merged');
+    await press('#searchToggle');
+    await el('#books summary').first().waitFor();
+    // Reverse in mid-flight and navigate away without leaving a clipped list.
+    const motion=await el('#books details').first().evaluate(async details=>{
+      const title=details.querySelector('summary'),body=details.querySelector('.series-body');
+      title.click();
+      const n=body.getAnimations().length;
+      await new Promise(requestAnimationFrame);
+      title.click();title.click();
+      return n;
+    });
+    assert.equal(motion,variant==='reduce'?0:1);
+    await page.waitForFunction(()=>document.querySelector('#books details').open &&
+      !document.querySelector('.series-body').getAnimations().length);
+    assert.equal(await el('#books details:first-child .deck:visible').count(),5);
+    await press('#books details:first-child summary');
+    await page.waitForFunction(()=>!document.querySelector('#books details').open);
+    await el('#books details:last-child summary').press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#books details:last-child').open &&
+      !document.querySelector('details:last-child .series-body').getAnimations().length);
+    assert.equal(await el('#books details:last-child .deck:visible').count(),24);
+    await el('#books details:last-child summary').press('Space');
+    await page.waitForFunction(()=>!document.querySelector('#books details:last-child').open);
+    await noOverflow();
     await press('.main-nav a[href="#home"]');
     await press('#modes button:nth-of-type(2)');
     await el('#modes[data-selection=reverse]').waitFor();
