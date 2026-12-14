@@ -17,6 +17,8 @@
 <script defer src="bank.js"></script>
 <script defer src="core.js"></script>
 <script defer src="content.js"></script>
+<script defer src="drafts.js"></script>
+<script defer src="assistant.js"></script>
 <script defer src="workshop.js"></script>
 <script defer src="plan.js"></script>
 <script defer src="app.js"></script>
@@ -111,8 +113,14 @@
     </div>
     <div id="authorTools" hidden>
       <button data-glass-host class="primary" data-action="newCard">添加卡片</button>
+      <button data-glass-host class="outline" data-action="aiCards"><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M10 4c0 6-2 9-8 9 6 0 8 3 8 9 0-6 2-9 8-9-6 0-8-3-8-9ZM19 2v6m-3-3h6"/></svg><span>AI 制卡</span></button>
       <button data-glass-host class="outline" data-action="importCards">批量导入</button>
       <button data-glass-host class="outline" data-action="manageDeck" aria-label="管理卡组">•••</button>
+    </div>
+    <div id="chapterTools" class="row" hidden>
+      <h2 id="chapterTitle"></h2>
+      <button id="organize" data-action="organize">整理</button>
+      <button class="red" data-action="newChapter">＋ 新建章节</button>
     </div>
     <div id="bookFrame">
       <div id="seriesMaterial" hidden aria-hidden="true"></div>

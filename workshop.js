@@ -1,5 +1,5 @@
 // Deck management, local editor and review-before-import dialog.
-window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,safe,panel})=>{
+window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,safe,panel,choices})=>{
   const F=window.Fangge,C=window.FanggeContent;
   const demos=[
     ['线性代数',[
@@ -18,6 +18,10 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
       ['一维热方程 $u_t=\\alpha u_{xx}$ 中代入 $u=X(x)T(t)$，如何分离变量？','$$\\frac{T^{\\prime}}{\\alpha T}=\\frac{X^{\\prime\\prime}}{X}=-\\lambda$$\n得到 $X^{\\prime\\prime}+\\lambda X=0$ 和 $T^{\\prime}+\\alpha\\lambda T=0$。'],
       ['$f(z)$ 在 $z_0$ 有一阶极点，如何求留数？','$$\\operatorname{Res}_{z=z_0} f(z)=\\lim_{z\\to z_0}(z-z_0)f(z)$$']
     ]]
+  ];
+  const demoChapters=[
+    ['线性方程组','线性方程组','线性方程组','矩阵与向量','矩阵与向量','线性方程组'],
+    ['傅里叶变换','傅里叶变换','傅里叶变换','傅里叶级数','分离变量法','复变函数']
   ];
   const label=(name,input)=>{
     const l=el('label','editor-field',name);
@@ -56,8 +60,12 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     const submit=action('创建卡组',()=>save(doc=>F.createDeck(doc,name.value).id,'已创建卡组'));
     name.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)submit.click();};
     const list=el('div','deck-list');
-    for (const [title,rows] of demos) {
-      const b=action('',()=>save(doc=>F.createDeck(doc,title,rows.map(([front,back])=>({front,back}))).id,'已加入示例卡组'),'deck-option');
+    for (const [index,[title,rows]] of demos.entries()) {
+      const b=action('',()=>save(doc=>{
+        const deck=F.createDeck(doc,title);
+        F.addRows(deck,rows.map(([front,back],i)=>({front,back,chapter:demoChapters[index][i]})));
+        return deck.id;
+      },'已加入示例卡组'),'deck-option');
       b.append(el('b','',title),el('span','badge',rows.length+' 张'));
       b.disabled=db.data.collections.some(d=>d.name===title);
       list.append(b);
@@ -78,27 +86,136 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
   }
   function csv(deck) {
     const quote=t=>'"'+String(t||'').replace(/^[=+\-@\t\r]/,"'$&").replaceAll('"','""')+'"';
-    const rows=[['正面','背面','来源'],...deck.cards.map(c=>[c.front,c.back,c.source])];
+    const names=new Map(deck.chapters?.map(ch=>[ch.id,ch.name]));
+    const rows=[['正面','背面','来源','章节'],...deck.cards.map(c=>[c.front,c.back,c.source,names.get(c.chapterId)])];
     const file=new Blob(['\uFEFF'+rows.map(r=>r.map(quote).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8'});
     const a=el('a');a.href=URL.createObjectURL(file);a.download=deck.name+'.csv';a.click();
     setTimeout(()=>URL.revokeObjectURL(a.href),10000);
     if(deck.cards.some(c=>c.frontImage||c.backImage))toast('CSV 仅含文字，完整图片请用每日计划中的备份导出');
   }
-  async function picture(file) {
+  // Use the platform picker on mobile, including in the import preview.
+  function destination(deck,value='',mixed=false) {
+    const select=el('select');
+    select.setAttribute('aria-label','所属章节');
+    if(mixed) select.add(new Option('沿用表格章节','*'));
+    select.add(new Option('未分章',''));
+    for(const ch of deck.chapters||[]) select.add(new Option(ch.name,ch.id));
+    select.add(new Option('＋ 新建章节','+'));
+    const name=input('新章节名','','章节名');
+    name.maxLength=48;
+    const field=fieldFor(name),box=label('所属章节',select);
+    box.append(field);
+    select.value=mixed?'*':value;
+    const update=()=>{field.hidden=select.value!=='+';};
+    select.onchange=update;
+    update();
+    function read() {
+      if (select.value==='*') return null;
+      if (select.value==='+') return F.chapterName(name.value);
+      return deck.chapters?.find(ch=>ch.id===select.value)?.name || '';
+    }
+    return {box,read};
+  }
+  function organize() {
+    const d=selected(), list=el('div','deck-list');
+    for (const ch of F.chapterGroups(d)) {
+      if(!ch.id) continue;
+      const edit=button('',()=>rename(ch),'deck-option');
+      edit.append(el('b','',ch.name),el('small','',ch.cards.length+' 张　›'));
+      list.append(edit);
+    }
+    const move=button('移动卡片',()=>assign(false),'primary');
+    move.disabled=!d.cards.length;
+    modal('整理章节',move,list);
+  }
+  function rename(ch) {
+    const save=transaction(),name=input('章节名',ch.name);
+    name.maxLength=48;
+    const remove=()=>modal('移除章节',el('p','',ch.cards.length?
+      '「'+ch.name+'」中的 '+ch.cards.length+' 张卡将移到未分章，学习记录保留。':'移除空章节「'+ch.name+'」？'),
+      row(button('取消',()=>rename(ch)),action('移除章节',()=>save((doc,d)=>F.removeChapter(d,ch.id),'已移除章节'),'outline danger')));
+    modal('编辑章节',label('章节名',name),
+      action('保存名称',()=>save((doc,d)=>{F.setChapter(d,name.value,ch.id);},'章节已更名')),
+      button('移除章节',remove,'outline danger'));
+  }
+  function assign(creating) {
+    const d=selected(),save=transaction(),name=input('章节名','','例如　线性方程组');
+    name.maxLength=48;
+    const target=destination(d);
+    const selectedIds=new Set();
+    const submit=action('',()=>{
+      const value=creating?F.chapterName(name.value):target.read();
+      return save((doc,deck)=>{
+        const existing=deck.chapters?.find(ch=>ch.name===value);
+        const id=creating ? F.setChapter(deck,value) : value ? (existing?.id || F.setChapter(deck,value)) : '';
+        if(selectedIds.size) F.moveCards(deck,selectedIds,id);
+      },creating?'已创建章节':'已移动 '+selectedIds.size+' 张');
+    });
+    const find=input('筛选待移动卡片','','搜索题面、答案或章节');
+    find.type='search';
+    const list=el('div','assign-list'),all=button('',toggleAll,'text-action'),status=el('small');
+    const chapters=new Map(d.chapters?.map(ch=>[ch.id,ch.name]));
+    const group=c=>chapters.get(c.chapterId)||'未分章';
+    let matches=[],offset=0;
+    function sync() {
+      const n=selectedIds.size;
+      submit.disabled=!creating && !n;
+      submit.querySelector('span').textContent=creating?'创建章节':n?'移动 '+n+' 张':'移动卡片';
+      status.textContent='已选 '+n+' 张';
+      all.disabled=!matches.length;
+      all.textContent=matches.length && matches.every(c=>selectedIds.has(c.id))?'取消全选':'全选 '+matches.length+' 张';
+    }
+    function toggleAll() {
+      const remove=matches.every(c=>selectedIds.has(c.id));
+      for(const c of matches) if(remove)selectedIds.delete(c.id);else selectedIds.add(c.id);
+      for(const node of list.querySelectorAll('input')) node.checked=selectedIds.has(node.value);
+      sync();
+    }
+    function more() {
+      for(const c of matches.slice(offset,offset+40)){
+        const item=el('label','assign-item'),input=el('input'),title=el('span');
+        input.type='checkbox';input.value=c.id;input.checked=selectedIds.has(c.id);
+        input.onchange=()=>{if(input.checked)selectedIds.add(c.id);else selectedIds.delete(c.id);sync();};
+        const text=el('span','assign-question',c.front || c.back || '图片卡');
+        if(c.frontImage && !c.front){
+          const img=el('img');img.src=c.frontImage;img.alt='图片卡';text.replaceChildren(img);
+        }
+        title.append(text,el('small','',group(c)));
+        item.append(input,title);list.append(item);
+      }
+      offset+=40;
+      if(offset<matches.length) {
+        const next=button('显示更多',()=>{next.remove();more();},'text-action');
+        list.append(next);
+      }
+    }
+    function filter() {
+      const q=find.value.trim().toLowerCase();
+      matches=d.cards.filter(c=>!q||[c.front,c.back,c.source,group(c)].some(s=>s?.toLowerCase().includes(q)));
+      list.replaceChildren();list.scrollTop=0;offset=0;
+      if(!matches.length)list.append(el('p','empty','没有匹配项'));
+      more();sync();
+    }
+    find.oninput=filter;
+    filter();
+    modal(creating?'新建章节':'移动卡片',creating?label('章节名',name):target.box,
+      ...(d.cards.length?[fieldFor(find),row(status,all),list]:[]),submit);
+  }
+  async function picture(file,scan=false) {
     if(!file || !file.type.startsWith('image/') || file.type.includes('svg') || file.size>12*1024*1024)
       throw Error('请选择 12 MB 以内的照片或截图');
     const img=new Image(), url=URL.createObjectURL(file);
     try {
       img.src=url;await img.decode();
       const canvas=el('canvas');
-      for(const size of [1280,960,720,540]){
+      for(const size of scan?[1920,1600,1280,960]:[1280,960,720,540]){
         const ratio=Math.min(1,size/Math.max(img.naturalWidth,img.naturalHeight));
         canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
         const ctx=canvas.getContext('2d');
         ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
         ctx.drawImage(img,0,0,canvas.width,canvas.height);
-        const src=canvas.toDataURL('image/jpeg',.8);
-        if(src.length<=300000) return src;
+        const src=canvas.toDataURL('image/jpeg',scan ? .88 : .8);
+        if(src.length<=(scan?1400000:300000)) return src;
       }
       throw Error('图片过大，请先裁剪');
     } finally { URL.revokeObjectURL(url); }
@@ -134,6 +251,8 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
       block.append(row(el('b','',title),imageBtn),area,thumb,upload);
       sections.push(block);
     }
+    const deck=selected();
+    const chapter=destination(deck,card.chapterId);
     const ref=label('来源',source);
     const read=()=>{
       if(pending)throw Error('图片处理中');
@@ -145,13 +264,15 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
         preview.replaceChildren(C.side(v,'front'),el('hr'),C.side(v,'back'),el('small','citation',v.source));
       }
       preview.hidden=!preview.hidden;
-      for(const sec of [...sections,ref])sec.hidden=!preview.hidden;
+      for(const sec of [...sections,ref,chapter.box])sec.hidden=!preview.hidden;
       toggle.querySelector('span').textContent=preview.hidden?'预览':'继续编辑';
       panel.scrollTop=0;
     });
     const submit=action(editing?'保存更改':'保存卡片',()=>{
-      const v=read();
+      const v=read(),target=chapter.read();
+      delete v.chapterId;
       return save((doc,deck)=>{
+        if(target) v.chapterId=deck.chapters?.find(ch=>ch.name===target)?.id || F.setChapter(deck,target);
         if(!editing){F.addCards(deck,[v]);return;}
         F.checkCard(deck,card);
         const i=deck.cards.findIndex(c=>c.id===card.id);
@@ -161,7 +282,7 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
     const remove=editing && button('删除卡片',()=>{
       if(window.confirm('删除这张卡片及其复习记录？'))return save((doc,deck)=>{F.checkCard(deck,card);F.removeCard(deck,card.id);},'卡片已删除');
     },'outline danger');
-    modal(editing?'编辑卡片':'添加卡片',...sections,ref,preview,row(toggle,submit),remove);
+    modal(editing?'编辑卡片':'添加卡片',...sections,chapter.box,ref,preview,row(toggle,submit),remove);
   }
   function importCards() {
     const d=selected(),save=transaction(),text=el('textarea'),file=el('input');
@@ -188,18 +309,25 @@ window.createWorkshop=({db,selected,activate,el,row,button,fieldFor,modal,toast,
         preview.append(C.side(c,'front'),C.side(c,'back'));
         list.append(preview);
       }
-      const submit=action('导入 '+cards.length+' 张',()=>save((doc,deck)=>{F.addCards(deck,cards);},'已导入 '+cards.length+' 张'));
+      const target=destination(d,'',cards.some(c=>c.chapter));
+      const submit=action('导入 '+cards.length+' 张',()=>{
+        const choice=target.read();
+        return save((doc,deck)=>F.addRows(deck,choice===null?cards:cards.map(c=>({...c,chapter:choice}))),'已导入 '+cards.length+' 张');
+      });
       submit.disabled=cards.length===0;
       const ext=f?.name.split('.').pop().toLowerCase();
       modal('导入预览',info,invalid.length&&el('p','red','无效记录序号　'+invalid.slice(0,10).join('、')),
         ext==='apkg'&&el('p','','仅导入笔记前两个字段的文字，不含媒体、模板和原学习进度。'),
-        ext==='xlsx'&&el('p','','仅导入第一张工作表的前三列。'),
+        ext==='xlsx'&&el('p','','仅导入第一张工作表。'),cards.length&&target.box,
         cards.length>5&&el('h3','','前 5 张'),cards.length&&list,row(button('返回',open),submit));
     });
     function open(){
-      modal('批量导入',choose,file,note,text,el('p','','表格依次填写正面、背面、来源（选填）。Markdown 用二级标题写问题，下方写答案。'),check);
+      modal('批量导入',choose,file,note,text,el('p','','表格依次填写正面、背面、来源（选填），第四列可用「章节」表头。Markdown 用二级标题写问题，下方写答案。'),check);
     }
     open();
   }
-  return {create,manage,edit,importCards};
+  const aiCards=()=>window.openCardAssistant({
+    selected,transaction,el,button,action,modal,toast,row,label,input,safe,panel,choices,picture
+  });
+  return {create,manage,edit,importCards,assign,organize,aiCards};
 };

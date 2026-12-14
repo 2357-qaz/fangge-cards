@@ -39,6 +39,55 @@
     return {all,ranked:all,byWord:new Map(all.map(c=>[c.id,c])),
       groups:new Map([[deck.id,{id:deck.id,name:deck.name,cards:all}]])};
   }
+  // Chapters organize cards, never own their history. Grades stay keyed
+  // by the parent deck and the original card ID, even after a move.
+  function chapterName(value) {
+    check(typeof value==='string' && value.trim() && value.trim().length<=48 &&
+      !/[\r\n\0]/.test(value),'章节名需为 1–48 字');
+    const name=value.trim();
+    check(name!=='未分章','请换一个章节名');
+    return name;
+  }
+  function setChapter(deck,raw,id) {
+    const name=chapterName(raw);
+    const list=deck.chapters ||= [];
+    check(!list.some(x=>x.name===name && x.id!==id),'已有同名章节');
+    if (!id) {
+      id=newId('h');
+      list.push({id,name});
+    } else {
+      const chapter=list.find(x=>x.id===id);
+      check(chapter,'章节已移除');
+      chapter.name=name;
+    }
+    return id;
+  }
+  function removeChapter(deck,id) {
+    check(deck.chapters?.some(x=>x.id===id),'章节已移除');
+    deck.chapters=deck.chapters.filter(x=>x.id!==id);
+    if (!deck.chapters.length) delete deck.chapters;
+    for (const card of deck.cards) if(card.chapterId===id) delete card.chapterId;
+  }
+  function moveCards(deck,ids,chapterId) {
+    check(chapterId==='' || deck.chapters?.some(x=>x.id===chapterId),'找不到目标章节');
+    const selected=new Set(ids);
+    const cards=deck.cards.filter(c=>selected.has(c.id));
+    check(selected.size && cards.length===selected.size,'卡片已变化，请重新选择');
+    for (const c of cards) {
+      if (chapterId) c.chapterId=chapterId;
+      else delete c.chapterId;
+    }
+  }
+  function chapterGroups(deck,cards=deck.cards) {
+    const groups=new Map((deck.chapters||[]).map(ch=>[ch.id,{...ch,cards:[]}]));
+    for (const card of cards) {
+      const id=card.chapterId || '';
+      if (!id && !groups.has('')) groups.set('',{id:'',name:'未分章',cards:[]});
+      check(groups.has(id),'卡片的章节无效');
+      groups.get(id).cards.push(card);
+    }
+    return [...groups.values()];
+  }
   function cardFields(input) {
     const fields={};
     for(const key of ['front','back','source']) {
@@ -53,6 +102,10 @@
       fields[key]=input[key];
     }
     check((fields.front || fields.frontImage) && (fields.back || fields.backImage),'请填写正面和背面');
+    if ('chapterId' in input) {
+      check(typeof input.chapterId==='string' && /^h-[a-z0-9-]{5,80}$/.test(input.chapterId),'卡片的章节编号无效');
+      fields.chapterId=input.chapterId;
+    }
     return fields;
   }
   function deckName(doc,name,id) {
@@ -69,11 +122,31 @@
   }
   function addCards(deck,cards) {
     const batch=cards.map(input=>({id:newId('c'),...cardFields(input)}));
+    const chapters=new Set(deck.chapters?.map(x=>x.id));
+    check(batch.every(c=>!c.chapterId || chapters.has(c.chapterId)),'卡片的章节无效');
     deck.cards.push(...batch);
+  }
+  // Resolve chapter names from a preview only at commit. A discarded
+  // preview (including invalid or duplicate rows) creates no chapters.
+  function addRows(deck,rows) {
+    const chapters=(deck.chapters||[]).slice();
+    const known=new Map(chapters.map(ch=>[ch.name,ch.id]));
+    const cards=rows.map(({chapter,...fields})=>{
+      if (!chapter) return fields;
+      const name=chapterName(chapter);
+      if (!known.has(name)) {
+        const id=newId('h');
+        known.set(name,id);
+        chapters.push({id,name});
+      }
+      return {...fields,chapterId:known.get(name)};
+    });
+    addCards({cards:deck.cards,chapters},cards);
+    if (chapters.length) deck.chapters=chapters;
   }
   function checkCard(deck,card) {
     const stored=deck?.cards.find(c=>c.id===card.id);
-    check(stored && ['front','back','source','frontImage','backImage'].every(k=>stored[k]===card[k]),
+    check(stored && ['front','back','source','frontImage','backImage','chapterId'].every(k=>stored[k]===card[k]),
       '卡片已在其他页面更改，请重新打开');
   }
   function removeCard(deck,id) {
@@ -135,10 +208,23 @@
         check(plain(item) && typeof item.id==='string' && /^d-[a-z0-9-]{5,80}$/.test(item.id) && !ids.has(item.id) && Array.isArray(item.cards));
         ids.add(item.id);
         const deck={id:item.id,name:deckName(db,item.name),progress:emptyProgress(),cards:[]};
+        const chapters=new Set(),names=new Set();
+        if ('chapters' in item) {
+          check(Array.isArray(item.chapters));
+          deck.chapters=item.chapters.map(ch=>{
+            check(plain(ch) && typeof ch.id==='string' && /^h-[a-z0-9-]{5,80}$/.test(ch.id));
+            const name=chapterName(ch.name);
+            check(!chapters.has(ch.id) && !names.has(name),'章节编号或名称重复');
+            chapters.add(ch.id);names.add(name);
+            return {id:ch.id,name};
+          });
+        }
         for(const card of item.cards) {
           check(plain(card) && typeof card.id==='string' && /^c-[a-z0-9-]{5,80}$/.test(card.id) && !ids.has(card.id),'卡片编号无效或重复');
           ids.add(card.id);
-          deck.cards.push({id:card.id,...cardFields(card)});
+          const fields=cardFields(card);
+          check(!fields.chapterId || chapters.has(fields.chapterId),'卡片的章节无效');
+          deck.cards.push({id:card.id,...fields});
         }
         loadProgress(deck.progress,item.progress,deckCatalog(deck),false,now);
         check(['read','reverse'].includes(deck.progress.settings.mode) && deck.progress.settings.filter==='all');
@@ -352,7 +438,8 @@
       refresh, update, backup: k => disk?.getItem(k),
       replace: (db, expected) => update(() => clone(db), { replace: true, expected }) };
   }
-  const api = { PREVIOUS,idOf,deckCatalog,active,collection,cardFields,checkCard,createDeck,addCards,removeCard,deckName,emptyProgress,hasData,day, dateOf, catalog, blank, parse, count, emptyDay, build, grade, get,
+  const api = { chapterName,setChapter,removeChapter,moveCards,chapterGroups,addRows,
+    PREVIOUS,idOf,deckCatalog,active,collection,cardFields,checkCard,createDeck,addCards,removeCard,deckName,emptyProgress,hasData,day, dateOf, catalog, blank, parse, count, emptyDay, build, grade, get,
     undoGrade, repository, same, total, portable, MODES, KEY, DAILY, SAFETY, LEGACY, GRADES };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Fangge = api;

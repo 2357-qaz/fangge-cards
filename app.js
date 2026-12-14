@@ -425,7 +425,7 @@
     }
     catch (err) { warning(err.message || '无法刷新本机进度'); return false; }
   }
-  function wordList(container, words, onPick, empty = '暂无单词') {
+  function wordList(container, words, onPick, empty = '暂无单词', chapterNames) {
     container.replaceChildren();
     if (!words.length) { container.append(el('p','empty',empty)); return; }
     let offset = 0;
@@ -439,7 +439,8 @@
           const snippet=c.front.split('\n')[0];
           if(snippet && snippet.length<=300) line.append(content.side({front:snippet},'front'));
           else line.textContent=snippet || '图片卡';
-          info.append(line,el('small','',c.source || (c.frontImage || c.backImage?'含配图':'')));
+          const caption=[chapterNames?.get(c.chapterId),c.source || (c.frontImage || c.backImage?'含配图':'')];
+          info.append(line,el('small','',caption.filter(Boolean).join(' · ')));
           info.className='card-line';
         } else info.append(el('b','',c.w),el('small','',c.m));
         b.append(info);
@@ -458,7 +459,8 @@
   function filtered(words,q) {
     q = q.trim().toLowerCase();
     if (!q) return words;
-    const matches = words.filter(c => [frontText(c),backText(c),c.source].some(v=>v?.toLowerCase().includes(q)));
+    const names=new Map(selected()?.chapters?.map(ch=>[ch.id,ch.name]));
+    const matches = words.filter(c => [frontText(c),backText(c),c.source,names.get(c.chapterId)].some(v=>v?.toLowerCase().includes(q)));
     const order = c => frontText(c).toLowerCase() === q ? 0 : frontText(c).toLowerCase().startsWith(q) ? 1 : 2;
     return matches.sort((a,b)=>order(a)-order(b));
   }
@@ -590,7 +592,7 @@
     if(cards.length) {
       heading(deckTitle(),cards.length);
       const hits=el('div');
-      wordList(hits,cards,c=>entry(c));
+      wordList(hits,cards,c=>entry(c),'',new Map(selected()?.chapters?.map(ch=>[ch.id,ch.name])));
       list.append(hits);
     }
     if(!names.length && !cards.length) list.append(el('p','empty','没有匹配项'));
@@ -598,9 +600,10 @@
 
   // Keep each section independent across searches and in-page navigation.
   const expanded=new Set();
-  function disclosure(section,key,title,body) {
+  function disclosure(section,key,title,body,prepare) {
     let motion;
     section.open=expanded.has(key);
+    if (section.open) prepare?.();
     function remember(open) {
       if(open) expanded.add(key); else expanded.delete(key);
     }
@@ -612,6 +615,7 @@
       event.preventDefault();
       const opening=!section.open || section.dataset.folding==='close';
       remember(opening);
+      if(opening) prepare?.();
       // Reverse from the height currently on screen, including mid-gesture.
       const start=section.open ? body.getBoundingClientRect().height : 0;
       const opacity=section.open ? +getComputedStyle(body).opacity : .35;
@@ -639,19 +643,62 @@
       animation.onfinish=()=>{if(motion===animation) finish();};
     });
   }
+  function chapterPractice(deckId,chapterId) {
+    refresh();
+    if(activeId!==deckId) return navigate('library');
+    const chapter=F.chapterGroups(selected(),cat.all).find(group=>group.id===chapterId);
+    if(!chapter) { books(); return toast('章节已更改'); }
+    const skipped=new Set(data().skipped);
+    const cards=chapter.cards.filter(c=>!skipped.has(c.id));
+    if(!cards.length) return toast('没有可练习的卡片');
+    begin(shuffle(cards),chapter.name,true,chapter.name);
+  }
+  function customBooks(list,deck) {
+    const grouped=!!deck.chapters?.length;
+    $('chapterTitle').textContent=grouped?'章节':'全部卡片';
+    $('organize').hidden=!grouped;
+    if(!grouped) return wordList(list,cat.all,c=>entry(c),'还没有卡片');
+    list.replaceChildren();
+    const skip=new Set(data().skipped);
+    for (const group of F.chapterGroups(deck,cat.all)) {
+      const {cards,id,name}=group;
+      const wrap=el('div','chapter-row');
+      const section=el('details','series'),title=el('summary'),body=el('div','series-body');
+      const seen=cards.filter(c=>state(c)).length;
+      const label=el('span','series-name',name);
+      const total=el('small','series-total',cards.length?seen+' / '+cards.length:'空');
+      total.style.setProperty('--progress',(cards.length?seen/cards.length*100:0)+'%');
+      total.setAttribute('aria-label','已学 '+seen+' 张，共 '+cards.length+' 张');
+      title.append(label,total);
+      section.append(title,body);
+      // Render formulas only as a chapter is opened. Keep each list paged.
+      disclosure(section,'chapter:'+deck.id+':'+id,title,body,()=>{
+        if(!body.childElementCount) wordList(body,cards,c=>entry(c),'还没有卡片');
+      });
+      const available=cards.filter(c=>!skip.has(c.id)).length;
+      const play=button(cards.length?'练习':'添加',()=>cards.length?
+        chapterPractice(deck.id,id):workshop.edit({chapterId:id}),'chapter-play');
+      play.disabled=!!cards.length && !available;
+      play.setAttribute('aria-label',!cards.length?'添加卡片到'+name:
+        available?'练习'+name+'，'+available+' 张':name+'已全部跳过');
+      wrap.append(section,play);
+      list.append(wrap);
+    }
+  }
   function books() {
     const list=$('books'),q=search.value.trim();
     const custom=isCustom();
     const searching=!search.hidden;
-    list.classList.toggle('custom',custom && !searching);
+    const flat=custom && !selected().chapters?.length;
+    list.classList.toggle('custom',flat && !searching);
     list.classList.toggle('searching',searching);
-    $('authorTools').hidden=!custom || searching;
-    $('seriesMaterial').hidden=custom || searching;
+    $('authorTools').hidden=$('chapterTools').hidden=!custom || searching;
+    $('seriesMaterial').hidden=flat || searching;
     if(searching) {
       updateScope();
       return searchResults(list,q);
     }
-    if(custom) return wordList(list,cat.all,c=>entry(c),'还没有卡片');
+    if(custom) return customBooks(list,selected());
     list.replaceChildren();
     const today = F.day(), dbNow = data(), skip = new Set(dbNow.skipped);
     for (const [series,name] of [['advanced','真题进阶'],['core','真题核心 · 新增'],['original','六级词库']]) {
@@ -851,7 +898,7 @@
     close();refresh();route=sessionOrigin;showRoute(true);
   }
   actions.home = leave;
-  function begin(queue,title,practice=false) {
+  function begin(queue,title,practice=false,chapter='') {
     if (busy || !queue.length) return;
     invalidate();close();
     const s=data();
@@ -859,7 +906,7 @@
     const backLabel=features[route] || (route==='library'?'卡组':'今日');
     $('studyReturnLabel').textContent='‹ '+backLabel;
     $('returnLabel').textContent='返回'+backLabel;
-    session = { queue:queue.slice(), title, practice, mode:s.settings.mode,
+    session = { queue:queue.slice(), title, practice, chapter, mode:s.settings.mode,
       deck:activeId,epoch:db.data.epoch, day:F.day(), pos:0, round:1, ratings:[], first:[], missed:[], skipped:0,
       retried:0, corrected:0, seen:new Map(queue.map(c=>[idOf(c),state(c)])) };
     for(const b of document.querySelectorAll('#ratings [data-rate]')) {
@@ -982,7 +1029,7 @@
     card.setAttribute('aria-pressed','false');
     $('stamp').replaceChildren();
     flipped=false;busy=false;controls(true);
-    $('deckTitle').textContent=isCustom()?deckTitle():s.title;
+    $('deckTitle').textContent=s.chapter || (isCustom()?deckTitle():s.title);
     $('holder').classList.toggle('general',isCustom());
     $('study').querySelector('[data-action=speak]').hidden=isCustom();
     $('skipText').textContent=isCustom()?'跳过卡片':'跳过熟词';
@@ -1136,7 +1183,7 @@
     const s=session;
     invalidate();view('finish');
     const n=s.first.length, weak=s.first.filter(x=>x.k!=='know');
-    $('finishTitle').textContent=(isCustom()?deckTitle():s.title)+' · '+n+units();
+    $('finishTitle').textContent=(s.chapter || (isCustom()?deckTitle():s.title))+' · '+n+units();
     $('finishSub').textContent=[s.practice?'自由练习':'',
       s.retried?'二刷记住 '+s.corrected+' / '+s.retried:'',s.skipped?'跳过 '+s.skipped+units():''].filter(Boolean).join(' · ');
     $('finishSub').hidden=!$('finishSub').textContent;
@@ -1163,7 +1210,7 @@
   function replay(weak) {
     if (!session) return;
     const cards=session.first.filter(x=>!weak || x.k!=='know').map(x=>x.c);
-    begin(cards,weak?'红灰格复习':'再练本轮',true);
+    begin(cards,weak?'红灰格复习':'再练本轮',true,session.chapter);
   }
   actions.retry=()=>replay(true);
   actions.again=()=>replay(false);
@@ -1177,6 +1224,8 @@
     const stats=st ? note('共评 '+st.seen+' 次 · 答错 '+st.misses+' 次'+
       (st.lastMiss?' · 最近错于 '+dateText(st.lastMiss):'')+
       (skipped?' · 已跳过':st.due<=F.day()?' · 待复习':' · '+dateText(st.due)+' 复习')) : note(skipped?'已跳过':'未学习');
+    const chapter=selected()?.chapters?.find(ch=>ch.id===c.chapterId);
+    if(chapter) stats.textContent=chapter.name+' · '+stats.textContent;
     const audio=c.id ? (reviewOnly?null:button('编辑卡片',()=>workshop.edit(c))) : button('听发音',()=>speak(c));
     const other=reviewOnly ? null : button(skipped?'恢复学习':c.id?'跳过卡片':'跳过熟词',async()=>{
       await updateActive(d=>{
@@ -1467,11 +1516,12 @@
     if (db.temporary && db.data.revision) {e.preventDefault();e.returnValue='';}
   });
   const workshop=window.createWorkshop({
-    db,selected,el,row,button,fieldFor,modal,toast,safe,panel,activate:activateDeck
+    db,selected,el,row,button,fieldFor,modal,toast,safe,panel,choices,activate:activateDeck
   });
   Object.assign(actions,{
     newDeck:()=>workshop.create(search.value.trim().slice(0,48)),newCard:()=>workshop.edit(),
-    manageDeck:workshop.manage,importCards:workshop.importCards
+    manageDeck:workshop.manage,importCards:workshop.importCards,aiCards:workshop.aiCards,
+    newChapter:()=>workshop.assign(true),organize:workshop.organize
   });
   if (route !== 'home' && route !== 'library') renderHome();
   showRoute();

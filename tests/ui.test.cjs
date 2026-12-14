@@ -5,7 +5,7 @@ const path=require('node:path');
 const {JSDOM}=require('jsdom');
 const F=require('../core'), cat=F.catalog(require('../bank'));
 const read=file=>fs.readFileSync(path.join(__dirname,'..',file),'utf8');
-const code=['bank.js','core.js','content.js','workshop.js','plan.js','app.js'].map(read).join('\n');
+const code=['bank.js','core.js','content.js','drafts.js','assistant.js','workshop.js','plan.js','app.js'].map(read).join('\n');
 const flush=()=>new Promise(resolve=>setImmediate(resolve));
 function page(t,{limit=2,legacy,seed,voice=false,hash=''}={}) {
   const dom=new JSDOM(read('index.html'),{runScripts:'outside-only',url:'https://example.test/cards/'+hash});
@@ -273,6 +273,9 @@ test('CSV quoting, tabs, Markdown, pasted pairs, Anki TXT, duplicates and limits
   const csv=await read('\uFEFF正面,背面,来源\r\n"重力,大小","答案\n第二行",教材\r\nA,1,x\r\nB,,x\r\nC,1,,extra','study.csv');
   assert.equal(csv.cards.length,1);assert.equal(csv.cards[0].back,'答案\n第二行');
   assert.equal(csv.duplicate,1);assert.deepEqual([...csv.invalid],[4,5]);
+  const chapters=await read('正面,背面,来源,章节\nA,1,,重复\nB,2,第 1 页, 代数 \nC,3,,','chapters.csv');
+  assert.equal(chapters.duplicate,1);
+  assert.equal(chapters.cards[0].chapter,'代数');assert.equal(chapters.cards[1].chapter,undefined);
   const md=await read('## 第一题\n**概念**\n\n---\n## 第二题\n$y=x$','study.md');
   assert.equal(md.cards.length,2);assert.equal(md.cards[0].back,'**概念**');
   assert.equal((await read('f :: g\nf :: g\nbad')).duplicate,1);
@@ -486,4 +489,118 @@ test('a renderer failure cannot prevent a successful save',async t=>{
   assert.equal(w.location.hash,'#home');
   assert.equal(state().settings.limit,8);
   assert.equal($('#toast').textContent,'每日计划已保存');
+});
+
+test('custom chapters use filtered selections, keep skipped cards out of practice and survive edits',async t=>{
+  const seed=F.blank(),d=F.createDeck(seed,'线代',[
+    {front:'矩阵乘法',back:'结合律'},{front:'方程',back:'矩阵'},{front:'向量组',back:'秩'}]);
+  d.progress.skipped=[d.cards[1].id];d.progress.settings.mode='reverse';
+  const {$,w,click,button,rate,state,raw}=page(t,{seed,hash:'#library'});
+  $('#libraryPicker').value=d.id;$('#libraryPicker').dispatchEvent(new w.Event('change'));
+  assert.equal($('#books .chapter-row'),null);
+  await click('[data-action=newChapter]');
+  $('[aria-label=章节名]').value='第一章';
+  const search=$('[aria-label=筛选待移动卡片]');
+  search.value='矩阵';search.dispatchEvent(new w.Event('input'));
+  await click(button('全选 2 张'));await click(button('创建章节'));
+  const before=raw();
+  assert.deepEqual(F.chapterGroups(state().collections[0]).map(g=>g.cards.length),[2,1]);
+  await click('.chapter-row summary');
+  assert.equal(w.document.querySelectorAll('.chapter-row .card-line').length,2);
+  await click('.chapter-play');
+  assert.equal($('#front .rich').textContent.trim(),'结合律');
+  assert.equal($('#round').textContent,'自由练习');
+  assert.equal($('#remaining').textContent,'剩余 1 / 1');
+  assert.equal($('#deckTitle').textContent,'第一章');
+  await rate('know');
+  assert.equal($('#finishTitle').textContent,'第一章 · 1 张');
+  await click('[data-action=again]');await rate('know');await click('#return');
+  assert.equal(raw(),before);
+  await click('#organize');await click('.deck-option');
+  $('[aria-label=章节名]').value='矩阵代数';await click(button('保存名称'));
+  await click('#searchToggle');$('#search').value='矩阵代数';$('#search').dispatchEvent(new w.Event('input'));
+  assert.equal(w.document.querySelectorAll('#books .card-line').length,2);
+  await click('#searchToggle');await click('#organize');await click('.deck-option');
+  await click(button('移除章节'));await click(button('移除章节'));
+  assert.deepEqual(state().collections[0],d);
+});
+
+test('ChatGPT drafts allow corrections before one write and ignore duplicates and unchecked cards',async t=>{
+  const {$,w,click,button,state,raw}=page(t,{hash:'#library'});
+  await click('#newDeck');await click('.deck-option');
+  const original=state().collections[0],before=raw();
+  const card={front:'矩阵的秩',back:'待修改',chapter:'临时'};
+  const rows=[card,card,original.cards[0],{front:'向量',back:'未选中',chapter:'另一章'}];
+  await click('[data-action=aiCards]');
+  const box=$('[aria-label="ChatGPT 整理结果"]');
+  box.value='{"cards":';await click(button('预览卡片'));
+  assert.match($('#toast').textContent,/JSON/);
+  box.value=JSON.stringify({cards:rows});await click(button('预览卡片'));
+  assert.equal(w.document.querySelectorAll('.draft-check:disabled').length,2);
+  await click('.draft-item:last-child input');await click('.draft-open');
+  $('[aria-label=背面]').value='极大无关行组的行数';$('[aria-label=章节名]').value='矩阵与向量';
+  await click(button('完成'));await click(button('返回'));await click(button('预览卡片'));
+  assert.match($('.draft-list').textContent,/极大无关行组/);
+  assert.equal(raw(),before);
+  // Correcting the first answer must not auto-select the former duplicate.
+  assert.equal($('.draft-item:nth-child(2) input').checked,false);
+  await click(button('加入 1 张'));
+  const next=state().collections[0];
+  assert.deepEqual(next.chapters,original.chapters);
+  assert.equal(next.cards.length,7);
+  assert.equal(next.cards.at(-1).chapterId,original.chapters[1].id);
+  assert.equal(next.cards.at(-1).back,'极大无关行组的行数');
+  assert.deepEqual(next.progress,original.progress);
+});
+
+test('API is opt-in, cancellable and never stores the bearer token or imports a delayed result',async t=>{
+  const {$,w,click,button,raw}=page(t,{hash:'#library'});
+  await click('#newDeck');await click('.deck-option');
+  const before=raw(),calls=[],url='https://example.test/v1/cards',token='temporary-user-token';
+  let finish;
+  w.fetch=(address,options)=>{calls.push({address,options});return new Promise(resolve=>{finish=resolve;});};
+  await click('[data-action=aiCards]');
+  $('[aria-label=笔记]').value=' 复习笔记 ';
+  await click('#panel [role=radio]:last-of-type');
+  $('[aria-label=制卡服务地址]').value=url;
+  const code=$('[aria-label=服务访问码]');
+  code.value='sk-never-send';await click(button('发送并预览'));assert.equal(calls.length,0);
+  code.value=token;await click(button('发送并预览'));
+  assert.equal(calls.length,1);
+  const sent=calls[0].options;
+  assert.equal(calls[0].address,url);
+  assert.deepEqual(JSON.parse(sent.body),{notes:'复习笔记',images:[]});
+  assert.equal(sent.headers.Authorization,'Bearer '+token);
+  assert.equal(sent.redirect,'error');assert.equal(sent.credentials,'omit');
+  await click(button('取消请求'));assert.ok(sent.signal.aborted);
+  const response=()=>new Response(JSON.stringify({cards:[{front:'题',back:'答'}]}));
+  finish(response());await flush();
+  assert.equal($('.draft-item'),null);
+  assert.equal(raw(),before);
+  w.fetch=async()=>new Response('',{status:401});await click(button('发送并预览'));
+  assert.match($('#toast').textContent,/访问码无效/);assert.equal(raw(),before);
+  w.fetch=async()=>response();await click(button('发送并预览'));
+  assert.ok($('.draft-item'));assert.equal(raw(),before);
+  await click('#panel .close');$('#panel').dispatchEvent(new w.Event('close'));
+  assert.equal(code.value,'');
+  assert.equal(w.localStorage.getItem('fangge-extraction-url'),url);
+  assert.ok(!JSON.stringify(w.localStorage).includes(token));
+  assert.equal(raw(),before);
+});
+
+test('an updated deck requires another confirmation and a new duplicate check, without losing drafts',async t=>{
+  const {$,w,click,button,state,raw}=page(t,{hash:'#library'});
+  await click('#newDeck');await click('.deck-option');await click('[data-action=aiCards]');
+  const cards=[{front:'补充',back:'答'},{front:'练习',back:'另一个',chapter:'新章节'}];
+  $('[aria-label="ChatGPT 整理结果"]').value=JSON.stringify({cards});
+  await click(button('预览卡片'));
+  const other=state();F.addCards(other.collections[0],cards.slice(0,1));other.revision++;
+  w.localStorage.setItem(F.KEY,JSON.stringify(other));
+  await click(button('加入 2 张'));
+  assert.equal(raw(),JSON.stringify(other));
+  assert.match($('#toast').textContent,/重新确认/);
+  assert.equal($('.draft-check').disabled,true);
+  await click(button('加入 1 张'));
+  assert.equal(state().collections[0].cards.length,8);
+  assert.equal(state().collections[0].chapters.at(-1).name,'新章节');
 });

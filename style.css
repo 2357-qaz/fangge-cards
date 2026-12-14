@@ -429,6 +429,12 @@ html[data-sweep]::view-transition-group(sweep-keep){animation:save-release .54s 
 #card.reset{transition:none;transform:none}
 .face{display:flex;grid-area:1/1;min-width:0;flex-direction:column;justify-content:center;align-items:center;padding:32px clamp(20px,5vw,36px);background:var(--page);border-radius:7px;box-shadow:0 1px 2px #34281816,0 14px 34px -9px #34281828;backface-visibility:hidden;-webkit-backface-visibility:hidden;text-align:center;overflow-wrap:anywhere}
 .backface{transform:rotateX(180deg)}
+/* Some WebKit compositors paint the reverse face over the prompt.
+   Swap visibility near the edge-on point of the 420ms eased rotation. */
+.face[aria-hidden=true]{visibility:hidden}
+@media(prefers-reduced-motion:no-preference){
+  #card:not(.reset) .face{transition:visibility 0s .105s}
+}
 .face>*{max-width:100%}
 .word{font:700 clamp(1.9rem,9vw,3.7rem)/1.22 var(--serif);text-wrap:balance}
 .word.long{font-size:clamp(1.5rem,7.3vw,2.7rem)}
@@ -477,9 +483,44 @@ kbd{font:.75rem var(--sans);border:1px solid var(--line);padding:1px 5px;color:v
 .field.picker>select{position:absolute;inset:0;opacity:0;height:100%;z-index:1;touch-action:manipulation}
 .task-head .picker{min-height:var(--touch);font-size:.94rem}
 .task-head .picker select{font-size:1rem}
-#authorTools{margin-bottom:var(--gap)}
-#authorTools{display:grid;grid-template-columns:1fr 1fr var(--control);gap:var(--gap)}
-#authorTools button{padding-inline:6px}
+#authorTools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) var(--control);gap:clamp(6px,2vw,12px)}
+#authorTools button{padding-inline:4px;white-space:nowrap;gap:5px}
+#authorTools [data-action=aiCards]{color:var(--red)}
+#authorTools [data-action=aiCards] span{letter-spacing:0}
+#chapterTools{justify-content:flex-start;margin:12px 0 7px;gap:12px}
+#chapterTitle{margin-right:auto;font-size:1.1rem}
+#chapterTools button,.text-action{padding:4px 2px;font-weight:550;font-size:.92rem;min-height:var(--touch)}
+#organize{color:var(--soft)}
+.text-action{color:var(--red)}
+.chapter-row{position:relative}
+.chapter-row+.chapter-row{border-top:1px solid var(--line)}
+.chapter-row .series summary{padding-right:calc(var(--pad) + 64px);min-height:66px}
+.chapter-row summary::after{order:-1;flex:none;margin:0 3px 0 0}
+.chapter-row .series-name{overflow-wrap:anywhere}
+.chapter-play{position:absolute;right:12px;top:11px;min-height:var(--touch);padding:0 8px 0 15px;
+  color:var(--red);font-size:.94rem;font-weight:600}
+.chapter-play::before{content:"";position:absolute;left:0;width:1px;height:22px;background:var(--line)}
+.chapter-play:enabled:active,.text-action:active{opacity:.65}
+.chapter-row .series-body{padding-inline:var(--pad)}
+.chapter-row .wordline{padding-block:12px}
+.chapter-row .card-question{font:500 1rem/1.55 var(--sans)}
+.chapter-row .series-body>.link{margin-top:8px;width:100%}
+.deck-option small{flex:none}
+.assign-list,.draft-list{max-height:36dvh;overflow:auto;overscroll-behavior:contain;border-block:1px solid var(--line)}
+.assign-item{display:flex;align-items:center;gap:12px;min-height:var(--control);padding:9px 0;cursor:pointer}
+.assign-item+.assign-item{border-top:1px solid var(--line)}
+.assign-item input,.draft-check{flex:none;align-self:center;width:20px;height:20px;accent-color:var(--stamp);padding:0;margin:0}
+.assign-question{overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.assign-question img{max-width:100%;max-height:70px}
+#panelBody .editor-field select{padding-block:10px}
+#panelBody .editor-field select:focus-visible{outline:none}
+@media(max-width:360px){
+  #authorTools [data-action=aiCards] svg{display:none}
+  #authorTools button{font-size:.87rem}
+  .chapter-row .series{--pad:14px}
+  .chapter-row .series summary{padding-right:72px}
+  .chapter-play{right:6px}
+}
 #books.custom:not(:has(.empty)){padding:0 clamp(14px,4vw,22px);border:1px solid var(--line);background:var(--page);border-radius:var(--radius);box-shadow:var(--shade)}
 #books.custom .wordline:first-child{border-top:0}
 #books.custom>.link{margin-block:12px;width:100%}
@@ -487,6 +528,9 @@ kbd{font:.75rem var(--sans);border:1px solid var(--line);padding:1px 5px;color:v
 .card-line small:empty,.citation:empty{display:none}
 .card-line small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .card-question{font:600 1.04rem/1.65 var(--serif);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+/* Clamping nested KaTeX boxes can cut a single line in half on iOS. */
+.card-question:has(.katex){display:block;max-height:3.5em;-webkit-line-clamp:unset}
+.card-question .rich p:has(.katex){overflow:visible;padding:0}
 .card-question .rich .katex-display{margin:0;text-align:left;overflow:hidden}
 .card-question .rich .katex-display>.katex{text-align:left}
 #finishTitle,#panelBody>p{overflow-wrap:anywhere}
@@ -507,6 +551,32 @@ textarea::placeholder{color:var(--soft)}
 .import-card{padding-block:10px}
 .import-card+.import-card{border-top:1px solid var(--line)}
 .import-card .rich+.rich{color:var(--soft);font-size:.94rem;margin-top:4px}
+/* Photo inputs and the shared preview live in one sheet. */
+#panelBody .row>a[data-glass-host]{flex:1 1 0}
+.ai-route>*+*{margin-top:12px}
+.ai-route .row{gap:8px}
+.ai-route .row :is(button,a)[data-glass-host]{padding-inline:4px;font-size:clamp(.86rem,4vw,.94rem);letter-spacing:0}
+.ai-route a::after{content:"↗"}
+@media(max-width:360px){.ai-route a::after{content:none}}
+.ai-route p{font-size:.87rem}
+.photo-row{justify-content:flex-start}
+#panelBody .photo-row button[data-glass-host]{flex:none;width:auto;min-height:var(--touch);font-size:.94rem}
+.ai-count{font-size:.85rem;color:var(--soft)}
+.photo-strip{display:flex;gap:8px}
+.photo-strip>div{position:relative;min-width:0;width:22%;max-width:88px}
+.photo-strip img{display:block;object-fit:cover;aspect-ratio:1;width:100%;border-radius:12px}
+.remove-photo{position:absolute;right:0;top:0;color:white;background:#111b;padding:0;width:32px;height:32px;font-size:1.2rem;border-radius:50%}
+#panelBody .draft-list{max-height:50dvh;margin-top:4px}
+.draft-item{display:flex;align-items:flex-start;gap:12px}
+.draft-item+.draft-item{border-top:1px solid var(--line)}
+.draft-check{align-self:flex-start;margin:15px 0 0 2px}
+.draft-open{flex:1;display:block;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:14px 0;line-height:1.5}
+.draft-open .row{font-size:.89rem;color:var(--soft);margin-bottom:6px}
+.draft-state{color:var(--red);flex:none}
+.draft-open .rich+.rich{margin-top:6px;color:var(--soft);font-size:.94rem}
+.draft-open .katex-display{margin:0}
+.draft-open small{margin-top:8px}
+#panelTitle{overflow-wrap:anywhere}
 .general #card{grid-template-columns:minmax(0,1fr);touch-action:pan-x pan-y pinch-zoom}
 .general .face{max-height:max(46dvh,270px);overflow-y:auto;overscroll-behavior:contain;justify-content:flex-start}
 .general .face>*{flex-shrink:0}
@@ -541,7 +611,7 @@ textarea::placeholder{color:var(--soft)}
   .series-total{font-size:.84rem}
   .series-body .deck small,.deck-state{font-size:.8rem}
   #scope{font-size:.86rem}
-  #authorTools button{font-size:.93rem}
+  #authorTools button{font-size:.88rem}
   .feature-deck{max-width:40%}
 }
 
@@ -661,5 +731,7 @@ dialog[open]::backdrop{animation:fade var(--motion)}
   :is(button,a,summary):active{scale:none!important}
   .series summary::after,.field:has(select)::after{transition:none}
   #deckBar,#deckBar *{transition:none!important;animation:none!important}
+  /* Inherited visibility must update on the same frame as the card face. */
+  #card,#card .face,#card .face *{transition:none!important}
   *,*::backdrop{animation-duration:.01ms!important;transition-duration:.01ms!important;animation-delay:0s!important}
 }

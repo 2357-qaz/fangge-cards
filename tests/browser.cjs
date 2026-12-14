@@ -334,6 +334,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     if (mobile) await press('#card');
     else await page.keyboard.press('Space');
     await el('#card.flipped').waitFor();
+    await el('#answer').waitFor({state:'visible'});
     assert.match(await el('#answer').innerText(), /干预/);
     if (glass) await el('[data-rate=wrong][data-glass-ready]').waitFor();
     await press('[data-rate=wrong]');
