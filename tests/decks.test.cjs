@@ -82,3 +82,52 @@ test('failed durable edits and stale previews leave another window’s changes i
   await db.replace(F.blank(),db.data.revision);
   assert.deepEqual(F.parse(db.backup(F.SAFETY),english).collections[0].cards,cards);
 });
+
+test('chapter moves, renames and removal preserve IDs, grades and the retry queue',()=>{
+  const doc=F.blank(),d=F.createDeck(doc,'线代',[item('方程'),item('向量'),item('矩阵')]);
+  const [first,second,third]=F.deckCatalog(d).all;
+  F.grade(d.progress,first,'wrong',today);
+  d.progress.skipped.push(second.id);
+  const before=structuredClone(d);
+  assert.deepEqual(F.parse(F.portable(doc),english).collections[0],before);
+  const a=F.setChapter(d,' 线性方程组 '),b=F.setChapter(d,'向量组');
+  F.moveCards(d,[first.id,second.id],a);
+  assert.throws(()=>F.checkCard(d,first),/更改/);
+  F.moveCards(d,[second.id],b);
+  F.setChapter(d,'向量空间',b);
+  assert.deepEqual(F.chapterGroups(d).map(g=>[g.name,...g.cards.map(c=>c.id)]),
+    [['线性方程组',first.id],['向量空间',second.id],['未分章',third.id]]);
+  const saved=F.parse(F.portable(doc),english).collections[0];
+  assert.deepEqual(d,saved);
+  assert.deepEqual(saved.progress,before.progress);
+  assert.deepEqual(F.build(F.deckCatalog(saved),saved.progress,today).retry.map(c=>c.id),[first.id]);
+  F.removeChapter(d,a);F.moveCards(d,[second.id],'');
+  assert.deepEqual(d.cards,before.cards);
+  F.removeChapter(d,b);
+  assert.deepEqual(d,before);
+});
+
+test('chapter imports merge exact names and reject incomplete batches and invalid references',()=>{
+  const doc=F.blank(),d=F.createDeck(doc,'电路');
+  const id=F.setChapter(d,'译码器');
+  F.addRows(d,[{...item('甲'),chapter:'译码器'},{...item('乙'),chapter:'加法器'},{...item('丙'),chapter:'加法器'},item('丁')]);
+  assert.equal(d.cards[0].chapterId,id);
+  assert.equal(d.cards[1].chapterId,d.cards[2].chapterId);
+  assert.equal(d.chapters.length,2);
+  const before=structuredClone(d);
+  assert.throws(()=>F.addRows(d,[{...item(),chapter:'逻辑门'},item('')]));
+  assert.throws(()=>F.moveCards(d,[d.cards[0].id,'missing'],d.chapters[1].id));
+  assert.throws(()=>F.setChapter(d,'加法器',id));
+  for(const text of [' ','未分章','a'.repeat(49),'a\nb',null])assert.throws(()=>F.setChapter(d,text));
+  assert.deepEqual(d,before);
+  for (const change of [
+    x=>x.chapters.push(x.chapters[0]),
+    x=>x.chapters[1].name='译码器 ',
+    x=>x.cards[0].chapterId='h-other',
+    x=>x.cards[1].chapterId=[],
+    x=>delete x.chapters
+  ]) {
+    const copy=structuredClone(doc);change(copy.collections[0]);
+    assert.throws(()=>F.parse(F.portable(copy),english));
+  }
+});

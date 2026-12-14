@@ -58,10 +58,10 @@ function spreadsheet(bytes) {
   }
   check(files[sheet],'工作表不可读，请另存为 CSV');
   const strings=files['xl/sharedStrings.xml'] ? nodes('xl/sharedStrings.xml','si').map(n=>n.textContent) : [];
-  return nodes(sheet,'row').map(r=>{
-    const cells=['','',''];
+  const rows=nodes(sheet,'row').map(r=>{
+    const cells=['','','',''];
     for (const c of r.getElementsByTagNameNS('*','c')) {
-      const col=c.getAttribute('r')?.match(/^([A-C])\d+$/)?.[1];
+      const col=c.getAttribute('r')?.match(/^([A-D])\d+$/)?.[1];
       if(!col)continue;
       const v=c.getElementsByTagNameNS('*','v')[0]?.textContent ?? '';
       const type=c.getAttribute('t');
@@ -69,6 +69,7 @@ function spreadsheet(bytes) {
     }
     return cells;
   });
+  return /^(章节|chapter)$/i.test(rows[0]?.[3]?.trim()) ? rows : rows.map(row=>row.slice(0,3));
 }
 function ankiText(raw) {
   return raw.replace(/<br\s*\/?>|<\/div>|<\/p>/gi,'\n').replace(/<\/?[a-z][a-z0-9-]*(?:\s+[^<>]*)?>|\[sound:[^\]]+\]/gi,'')
@@ -115,14 +116,18 @@ export function checkRows(rows,deck) {
   const key=c=>JSON.stringify([c.front,c.back]);
   const known=new Set(deck.cards.filter(c=>!c.frontImage && !c.backImage).map(key));
   const cards=[],invalid=[];
-  let duplicate=0;
+  let duplicate=0,withChapters=false;
   rows.forEach((row,i)=>{
     const [front='',back='',source='']=row.map(v=>String(v??'').trim());
     if (!front && !back && !source) return;
-    if(!i && /^(正面|问题|front|question|q)$/i.test(front) && /^(背面|答案|back|answer|a)$/i.test(back))return;
+    if(!i && /^(正面|问题|front|question|q)$/i.test(front) && /^(背面|答案|back|answer|a)$/i.test(back)){
+      withChapters=/^(章节|chapter)$/i.test(row[3]?.trim());
+      return;
+    }
     try {
-      check(!row.slice(3).some(s=>s.trim()),'多余的列');
+      check(!row.slice(withChapters?4:3).some(s=>s.trim()),'多余的列');
       const card=window.Fangge.cardFields({front,back,source});
+      if(withChapters && row[3]?.trim()) card.chapter=window.Fangge.chapterName(row[3]);
       if (known.has(key(card))) {duplicate++;return;}
       known.add(key(card)); cards.push(card);
     } catch {invalid.push(i+1);}

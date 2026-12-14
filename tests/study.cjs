@@ -109,8 +109,32 @@ module.exports=async function study(browser,url,blockServer) {
     await tap('#searchToggle');await p.reload();
     assert.equal(await p.locator('#libraryDeck').innerText(),'物理');
     assert.deepEqual(await state(),before);
+    // Choosing an image, parsing ChatGPT output and practising work offline.
+    await tap('[data-action=aiCards]');
+    await p.locator('#panel input[type=file]').setInputFiles({name:'notes.png',mimeType:'image/png',buffer:fs.readFileSync('icon-192.png')});
+    await p.locator('.photo-strip img').waitFor();
+    assert.ok(await p.locator('.photo-strip img').evaluate(n=>n.src.startsWith('data:image/jpeg;base64,')));
+    const draft={front:'光子能量 $E$ 与频率的关系？',back:'$E=hν$',chapter:'光子'};
+    await p.locator('[aria-label="ChatGPT 整理结果"]').fill(JSON.stringify({cards:[draft,draft]}));
+    await btn('预览卡片');
+    assert.equal(await p.locator('.draft-check:disabled').count(),1);
+    assert.deepEqual(await state(),before);
+    await btn('加入 1 张');
+    const accepted=await saved();
+    assert.equal(accepted.cards.length,5);
+    assert.deepEqual(accepted.progress,imported.progress);
+    await tap('.chapter-row summary');
+    assert.ok(await p.locator('.chapter-row .card-question').first().evaluate(n=>n.clientHeight>=n.querySelector('p').clientHeight-1));
+    await tap('.chapter-play');
+    await p.locator('#front .katex').first().waitFor();
+    assert.equal(await p.locator('#answer').isVisible(),false);
+    await tap('#card');
+    await p.locator('#answer .katex').first().waitFor();
+    assert.equal(await p.locator('#front').isVisible(),false);
+    await tap('[data-rate=know]');await p.locator('#finish:not([hidden])').waitFor();
+    assert.deepEqual((await state()).collections[0],accepted);
     assert.deepEqual(errors,[]);
-    console.log('PASS',browser.browserType().name(),'author, grade, update, offline XLSX/Anki imports, deck isolation');
+    console.log('PASS',browser.browserType().name(),'author, grade, update, offline XLSX/Anki imports, deck isolation, image drafts and chapter practice');
   } catch(error) {
     console.error('Deck UI',await panel(),await p.locator('#toast').textContent(),errors);
     throw error;
