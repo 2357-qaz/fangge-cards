@@ -441,6 +441,8 @@ test('editing a quota selects that deck, scroll clamps at both ends, and plans r
 
 test('a conflicting plan from another window cannot be overwritten by a stale draft',async t=>{
   const {$,w,click,state}=page(t,{hash:'#plan'});
+  let started=false;
+  w.FanggePlan.sweep=()=>{ started=true; };
   $('#pageBody input').value='5';
   const other=state();
   other.settings.limit=9;other.revision++;
@@ -448,4 +450,40 @@ test('a conflicting plan from another window cannot be overwritten by a stale dr
   await click('#savePlan');
   assert.equal(state().settings.limit,9);assert.equal(w.location.hash,'#plan');
   assert.match($('#toast').textContent,/另一窗口/);
+  assert.equal(started,false);
+});
+
+test('save commits once before Sweep and ignores a late reveal after leaving Settings',async t=>{
+  const {$,w,click,state}=page(t,{hash:'#plan'});
+  const calls=[];
+  w.FanggePlan.sweep=(button,change)=>{
+    calls.push({button,change,limit:state().settings.limit});
+    return true;
+  };
+  $('#pageBody input').value='7';
+  await click('#savePlan');
+  await click('#savePlan');
+  assert.equal(calls.length,1);
+  assert.equal(calls[0].button,$('#savePlan'));
+  assert.equal(calls[0].limit,7);
+  assert.equal(state().revision,1);
+  await click('#tab-library');
+  calls[0].change();
+  assert.equal(w.location.hash,'#library');
+  await click('#tab-plan');
+  await click('#savePlan');
+  calls[1].change();calls[1].change();
+  assert.equal(w.location.hash,'#home');
+  assert.equal(state().revision,2);
+  assert.equal($('#toast').textContent,'每日计划已保存');
+});
+
+test('a renderer failure cannot prevent a successful save',async t=>{
+  const {$,w,click,state}=page(t,{hash:'#plan'});
+  w.FanggePlan.sweep=()=>{throw new Error('renderer unavailable');};
+  $('#pageBody input').value='8';
+  await click('#savePlan');
+  assert.equal(w.location.hash,'#home');
+  assert.equal(state().settings.limit,8);
+  assert.equal($('#toast').textContent,'每日计划已保存');
 });

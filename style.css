@@ -373,11 +373,31 @@ option{background:var(--page);color:var(--ink)}
   box-shadow:none}
 .plan-wave::before{inset:0;-webkit-mask:radial-gradient(closest-side,transparent 84%,#0002 88%,#000 91%,transparent 94%,#0005 98%,transparent);
   mask:radial-gradient(closest-side,transparent 84%,#0002 88%,#000 91%,transparent 94%,#0005 98%,transparent)}
+/* A full-width label would linger over the next set of actions. Dissolve
+   it into the wave just after the 250 ms anticipation. */
+html[data-sweep]::view-transition-group(sweep-keep){animation:save-release .54s ease-in-out both!important}
+@keyframes save-release{0%,54%{opacity:1;filter:blur(0)}to{opacity:0;filter:blur(7px)}}
+
+/* Save without Sweep support. Keep the light inside the viewport, let
+   the page go when the ring passes, then fade out just the edge. */
+.save-wave{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:12}
+.save-wave::before,.save-wave::after{content:"";position:absolute}
+.save-wave::before{
+  left:var(--cx);top:var(--cy);width:var(--diameter);aspect-ratio:1;translate:-50% -50%;
+  background:radial-gradient(closest-side,transparent 66%,#2423bf26 79%,#237cff68 88%,#d3faffaa 91%,#77eaff44 94%,transparent);
+  animation:save-ring 1600ms var(--spread) 240ms both
+}
+.save-wave::after{
+  inset:0;box-shadow:inset 0 0 2px #77eaff,inset 10px -8px 36px -10px #237cff9c,inset -9px 10px 35px -11px #2423bf66;
+  animation:save-edge 3.1s ease-in-out both
+}
+@keyframes save-ring{from{transform:scale(.035)}to{transform:scale(1)}}
+@keyframes save-edge{0%,14%{opacity:0}50%{opacity:1}100%{opacity:0}}
 @keyframes plan-light{0%{opacity:.78}15%,54%{opacity:1}100%{opacity:0}}
 @keyframes plan-press{from{transform:scale(.015);opacity:1}to{transform:scale(1);opacity:0}}
 @keyframes plan-orbit{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce),(forced-colors:active){
-  .plan-light,.plan-wave{display:none}
+  .plan-light,.plan-wave,.save-wave{display:none}
 }
 
 .month{display:grid;grid-template-columns:1fr 1.6fr 1fr}
