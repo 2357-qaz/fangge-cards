@@ -31,6 +31,8 @@ node _api/server.cjs
 
 请求为 `POST /v1/cards`，使用 `Authorization: Bearer <服务访问码>` 和 `Content-Type: application/json`。PDF、PowerPoint 和 Word 在浏览器中提取为笔记与 JPEG 图片，沿用同一接口。网页仅发送本次确认的笔记和图片，两个字段都需提供，其中至少一个非空。笔记上限 24,000 字符，最多 4 个 JPEG data URL，每个上限 1,400,000 字符。服务不接受远程图片链接。
 
+六级制卡请求会附带可选字段 `"format": "vocabulary"`，让模型将英文单词或短语放在正面，中文释义放在背面。自建卡组省略这个字段，继续使用通用问答格式。响应结构相同。已有服务需同步更新 `server.cjs`、`../drafts.js` 和 `../core.js` 并重启进程，以启用词汇提示词。
+
 ```json
 {"notes":"对方阵 A，det A 非零当且仅当 A 可逆。","images":[]}
 ```

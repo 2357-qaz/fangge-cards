@@ -101,3 +101,18 @@ test('upstream refusals and failures return no partial cards or secrets',async t
     assert.deepEqual(await r.json(),{error:'cards_unavailable'});
   }
 });
+
+test('only CET-6 requests vocabulary output in the pasted prompt and gateway',async t=>{
+  const requests=[];
+  const post=await setup(t,async (url,req)=>{
+    requests.push(JSON.parse(req.body));
+    return response({cards:[draft]});
+  });
+  assert.match(D.prompt('notes',true),/英文原词或短语/);
+  assert.doesNotMatch(D.prompt('notes'),/英文原词或短语/);
+  assert.equal((await post({...notes,format:'vocabulary'})).status,200);
+  assert.equal((await post()).status,200);
+  assert.equal(requests[0].instructions,D.instructionsFor(true));
+  assert.equal(requests[1].instructions,D.instructionsFor(false));
+  assert.deepEqual(requests[0].input,requests[1].input);
+});

@@ -168,7 +168,7 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
     await noOverflow();
     await press('#pageBody > .primary');
     await el('.alternatives button:enabled').first().waitFor();
-    for (const [hash, title] of [['plan','每日计划'],['library','我的卡组'],['calendar','学习日历']]) {
+    for (const [hash, title] of [['plan','设置'],['library','我的卡组'],['calendar','学习日历']]) {
       await press('.main-nav a[href="#'+hash+'"]');
       await page.getByRole('heading',{name:title,exact:true}).waitFor();
       assert.equal(await el('dialog[open]').count(),0);
@@ -178,7 +178,14 @@ async function exercise(browser, url, width, height, colorScheme, variant) {
       }
       if (hash==='plan') {
         await settled();
-        await aligned('#savePlan,#apiSettings,#backupBtn');
+        await aligned('#apiSettings,#backupBtn');
+        assert.equal(await el('.plan-section #savePlan').count(),1);
+        assert.equal(await el('.plan-section :is(#apiSettings,#backupBtn)').count(),0);
+        assert.ok(await el('.settings-links').evaluate(links=>{
+          const plan=links.previousElementSibling.getBoundingClientRect();
+          const api=links.firstElementChild.getBoundingClientRect();
+          return api.top>plan.bottom+8 && Math.abs(plan.width-api.width)<2;
+        }));
         assert.equal(await el('.plan-row canvas,.plan-row .t-reel').count(),0);
         await press('.plan-row summary');
         await page.waitForFunction(()=>document.querySelector('.plan-row details[open]:not([data-folding]) .t-reel'));

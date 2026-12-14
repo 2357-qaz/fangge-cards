@@ -3,6 +3,7 @@
 window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row,fieldFor,label,input,safe,panel,choices,picture})=>{
   const D=window.FanggeDrafts,F=window.Fangge,C=window.FanggeContent;
   let deck=selected(),save=transaction();
+  const vocabulary=deck.id===F.SUPPLEMENT;
   const notes=el('textarea'),result=el('textarea'),files=el('input');
   const tabs=el('div','choices'),chat=el('div','ai-route'),api=el('div','ai-route');
   const strip=el('div','photo-strip'),pictures=[];
@@ -79,13 +80,13 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
       const bytes=Uint8Array.from(atob(url.split(',')[1]),c=>c.charCodeAt(0));
       return new File([bytes],'note-'+(i+1)+'.jpg',{type:'image/jpeg'});
     });
-    const payload={files:batch,text:D.prompt(notes.value)};
+    const payload={files:batch,text:D.prompt(notes.value,vocabulary)};
     if (!navigator.canShare(payload))return toast('请复制文字，并在 ChatGPT 中另附照片');
     try{await navigator.share(payload);}catch(e){if(e.name!=='AbortError')throw Error('分享失败，请手动附图');}
   }
   const copy=button('复制整理要求',async()=>{
     if(loading)return toast('照片处理中');
-    const text=D.prompt(notes.value);
+    const text=D.prompt(notes.value,vocabulary);
     try {
       await navigator.clipboard.writeText(text);
       toast(pictures.length?'已复制文字，请在 ChatGPT 中附上照片':'已复制整理要求和笔记');
@@ -106,7 +107,7 @@ window.openCardAssistant=({selected,transaction,el,button,action,modal,toast,row
     const job=new AbortController();
     controller=job;
     const timer=setTimeout(()=>job.abort(),90000);
-    const payload=JSON.stringify({notes:notes.value.trim(),images:pictures});
+    const payload=JSON.stringify({notes:notes.value.trim(),images:pictures,format:vocabulary?'vocabulary':undefined});
     send.querySelector('span').textContent='正在整理…';
     cancel.hidden=false;
     for(const node of [notes,tabs,photoRow,strip,status])node.inert=true;
